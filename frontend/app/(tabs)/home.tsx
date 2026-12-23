@@ -76,10 +76,21 @@ export default function HomeScreen() {
             <Text style={styles.hi}>Namaste, {user?.name?.split(" ")[0] || "there"} 👋</Text>
             <Text style={styles.headline}>Tax & Legal{"\n"}made effortless</Text>
           </View>
-          <View style={styles.trustBadge}>
-            <ShieldCheck color={colors.accent} size={14} />
-            <Text style={styles.trustBadgeText}>ISO 27001</Text>
-          </View>
+          {user ? (
+            <View style={styles.trustBadge}>
+              <ShieldCheck color={colors.accent} size={14} />
+              <Text style={styles.trustBadgeText}>ISO 27001</Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              testID="home-signin-button"
+              style={styles.trustBadge}
+              onPress={() => router.push("/(auth)/login")}
+            >
+              <ShieldCheck color={colors.accent} size={14} />
+              <Text style={styles.trustBadgeText}>Sign In</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Hero CTA */}

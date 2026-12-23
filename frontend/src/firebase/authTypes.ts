@@ -6,6 +6,7 @@ export type AuthState = {
   firebaseUser: FirebaseUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
+  loginWithGoogle: () => Promise<User>;
   register: (
     name: string,
     email: string,

@@ -30,6 +30,33 @@ export default function ProfileScreen() {
 
   const initials = (user?.name || "U").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
+  if (!user) {
+    return (
+      <SafeAreaView style={styles.safe} edges={["top"]} testID="profile-guest-screen">
+        <View style={{ flex: 1, justifyContent: "center", padding: spacing.lg, maxWidth: 440, width: "100%", alignSelf: "center" }}>
+          <Text style={styles.h1}>Account</Text>
+          <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 6, marginBottom: spacing.lg }}>
+            Sign in or create an account to track orders, upload documents, and view invoices.
+          </Text>
+          <TouchableOpacity
+            testID="guest-signin-button"
+            style={{ height: 52, borderRadius: radius.md, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", marginBottom: spacing.sm }}
+            onPress={() => router.push("/(auth)/login")}
+          >
+            <Text style={{ color: colors.primaryFg, fontSize: 15, fontWeight: "700" }}>Sign In / Continue with Google</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="guest-signup-button"
+            style={{ height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" }}
+            onPress={() => router.push("/(auth)/signup")}
+          >
+            <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700" }}>Create Account</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="profile-screen">
       <ScrollView contentContainerStyle={{ padding: spacing.lg }}>
@@ -65,7 +92,7 @@ export default function ProfileScreen() {
           </View>
         </TouchableOpacity>
 
-        {user?.role === "admin" ? (
+        {user?.role === "admin" || user?.role === "super_admin" ? (
           <TouchableOpacity testID="goto-admin" style={styles.adminCta} onPress={() => router.push("/admin")}>
             <Shield color="#fff" size={18} />
             <Text style={styles.adminCtaText}>Open Admin Dashboard</Text>

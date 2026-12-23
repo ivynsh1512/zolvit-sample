@@ -11,8 +11,8 @@ export default function Index() {
   useEffect(() => {
     if (loading) return;
     if (!user) {
-      router.replace("/(auth)/login");
-    } else if (user.role === "admin") {
+      router.replace("/(tabs)/home");
+    } else if (user.role === "admin" || user.role === "super_admin") {
       router.replace("/admin");
     } else {
       router.replace("/(tabs)/home");

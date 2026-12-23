@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -13,6 +14,7 @@ import {
   sendFirebasePasswordReset,
   sendFirebaseVerification,
   signInWithEmail,
+  signInWithGoogle,
   signOutFirebase,
 } from "./authService";
 import type { AuthState } from "./authTypes";
@@ -48,70 +50,74 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => unsub();
   }, []);
 
-  const login = async (email: string, password: string): Promise<User> => {
+  const login = useCallback(async (email: string, password: string): Promise<User> => {
     await signInWithEmail(email, password);
     const synced = await api.syncFirebaseUser({});
     setUser(synced);
     return synced;
-  };
+  }, []);
 
-  const register = async (
-    name: string,
-    email: string,
-    password: string,
-    phone?: string,
-    referral_code?: string
-  ): Promise<User> => {
-    await registerWithEmail(name, email, password);
+  const loginWithGoogle = useCallback(async (): Promise<User> => {
+    const cred = await signInWithGoogle();
     const synced = await api.syncFirebaseUser({
-      name: name.trim(),
-      phone: phone?.trim() || "",
-      referral_code: referral_code?.trim() || undefined,
+      name: cred.user.displayName || undefined,
     });
     setUser(synced);
-    try {
-      await api.sendVerificationEmail();
-    } catch {
-      await sendFirebaseVerification();
-    }
     return synced;
-  };
+  }, []);
 
-  const refreshUser = async (): Promise<void> => {
+  const register = useCallback(
+    async (
+      name: string,
+      email: string,
+      password: string,
+      phone?: string,
+      referral_code?: string
+    ): Promise<User> => {
+      const cred = await registerWithEmail(name, email, password);
+      const synced = await api.syncFirebaseUser({
+        name: name.trim(),
+        phone: phone?.trim() || "",
+        referral_code: referral_code?.trim() || undefined,
+      });
+      setUser(synced);
+      await sendFirebaseVerification(cred.user);
+      return synced;
+    },
+    []
+  );
+
+  const refreshUser = useCallback(async (): Promise<void> => {
     if (!firebaseAuth.currentUser) {
       setUser(null);
       return;
     }
     try {
+      await firebaseAuth.currentUser.reload();
       await firebaseAuth.currentUser.getIdToken(true);
-      const me = await api.me();
-      setUser(me);
+      const synced = await api.syncFirebaseUser({});
+      setUser(synced);
     } catch {
       await signOutFirebase();
       setUser(null);
     }
-  };
+  }, []);
 
-  const logout = async (): Promise<void> => {
+  const logout = useCallback(async (): Promise<void> => {
     await signOutFirebase();
     setUser(null);
-  };
+  }, []);
 
-  const sendPasswordReset = async (email: string): Promise<void> => {
-    try {
-      await api.requestPasswordReset(email);
-    } catch {
-      await sendFirebasePasswordReset(email);
-    }
-  };
+  const sendPasswordReset = useCallback(async (email: string): Promise<void> => {
+    await sendFirebasePasswordReset(email);
+  }, []);
 
-  const resendVerificationEmail = async (): Promise<void> => {
-    try {
-      await api.sendVerificationEmail();
-    } catch {
-      await sendFirebaseVerification();
+  const resendVerificationEmail = useCallback(async (): Promise<void> => {
+    if (firebaseAuth.currentUser) {
+      await firebaseAuth.currentUser.reload();
+      await sendFirebaseVerification(firebaseAuth.currentUser);
     }
-  };
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -120,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         firebaseUser,
         loading,
         login,
+        loginWithGoogle,
         register,
         logout,
         refreshUser,
