@@ -1,17 +1,17 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, RefreshControl, FlatList, Alert, Modal, Pressable,
+  ActivityIndicator, RefreshControl, Alert, Modal, Pressable,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import {
-  Users, ShoppingBag, IndianRupee, TrendingUp, LogOut, CheckCircle2,
-  Filter, ChevronRight, X,
+  Users, ShoppingBag, IndianRupee, LogOut, CheckCircle2,
+  Filter, ChevronRight, X, Briefcase, PhoneCall, BarChart3, ShieldCheck, ExternalLink,
 } from "lucide-react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { colors, spacing, radius, formatINR } from "../../src/theme";
+import { colors, spacing, radius, shadow, formatINR } from "../../src/theme";
 
 const STAGES = ["Order Placed", "Documents Received", "Under Process", "Filed / Submitted", "Completed"];
 
@@ -27,12 +27,17 @@ export default function AdminDashboard() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
   useEffect(() => {
-    if (user && user.role !== "admin") router.replace("/(tabs)/home");
-  }, [user]);
+    if (user && user.role !== "admin" && user.role !== "super_admin") {
+      router.replace("/(tabs)/home");
+    }
+  }, [user, router]);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
-      const [s, o]: any = await Promise.all([api.adminStats(), api.adminOrders(filter === "All" ? undefined : filter)]);
+      const [s, o]: any = await Promise.all([
+        api.adminStats(),
+        api.adminOrders(filter === "All" ? undefined : filter),
+      ]);
       setStats(s);
       setOrders(o);
     } catch (e: any) {
@@ -41,9 +46,9 @@ export default function AdminDashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [filter]);
 
-  useFocusEffect(useCallback(() => { load(); }, [filter]));
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const onRefresh = () => { setRefreshing(true); load(); };
 
@@ -61,99 +66,140 @@ export default function AdminDashboard() {
   const onLogout = async () => { await logout(); router.replace("/(auth)/login"); };
 
   if (loading || !stats) {
-    return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={colors.accent} /></View></SafeAreaView>;
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>
+      </SafeAreaView>
+    );
   }
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="admin-dashboard">
-      <View style={styles.topBar}>
-        <View>
-          <Text style={styles.badge}>ADMIN</Text>
-          <Text style={styles.topTitle}>Dashboard</Text>
+      <View style={styles.topBarWrap}>
+        <View style={styles.topBar}>
+          <View style={styles.brandRow}>
+            <View style={styles.logoBox}>
+              <ShieldCheck color={colors.accent} size={20} strokeWidth={2.4} />
+            </View>
+            <View>
+              <Text style={styles.badge}>ADMIN CONSOLE</Text>
+              <Text style={styles.topTitle}>Zolvit Operations</Text>
+            </View>
+          </View>
+          <View style={styles.topActions}>
+            <TouchableOpacity onPress={() => router.push("/(tabs)/home")} style={styles.ghostBtn}>
+              <ExternalLink color={colors.textSecondary} size={15} />
+              <Text style={styles.ghostBtnText}>Storefront</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="admin-logout" onPress={onLogout} style={styles.logoutBtn}>
+              <LogOut color={colors.text} size={15} />
+              <Text style={styles.logoutText}>Sign out</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <TouchableOpacity testID="admin-logout" onPress={onLogout} style={styles.logoutBtn}>
-          <LogOut color={colors.text} size={16} />
-          <Text style={styles.logoutText}>Logout</Text>
-        </TouchableOpacity>
       </View>
 
       <ScrollView
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xl }}
+        contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <View style={styles.statsGrid}>
-          <StatCard icon={<IndianRupee color={colors.accent} size={18} />} label="Revenue" value={formatINR(stats.total_revenue)} tint={colors.accentSoft} testID="stat-revenue" />
-          <StatCard icon={<ShoppingBag color={colors.info} size={18} />} label="Total Orders" value={String(stats.total_orders)} tint={colors.infoSoft} testID="stat-orders" />
-          <StatCard icon={<CheckCircle2 color={colors.success} size={18} />} label="Completed" value={String(stats.completed_orders)} tint={colors.successSoft} testID="stat-completed" />
-          <StatCard icon={<Users color={colors.warning} size={18} />} label="Users" value={String(stats.total_users)} tint={colors.warningSoft} testID="stat-users" />
+          <StatCard icon={<IndianRupee color={colors.accent} size={18} />} label="Total Revenue" value={formatINR(stats.total_revenue || 0)} iconBg={colors.accentSoft} testID="stat-revenue" />
+          <StatCard icon={<ShoppingBag color={colors.info} size={18} />} label="Total Orders" value={String(stats.total_orders || 0)} iconBg={colors.infoSoft} testID="stat-orders" />
+          <StatCard icon={<CheckCircle2 color={colors.success} size={18} />} label="Completed" value={String(stats.completed_orders || 0)} iconBg={colors.successSoft} testID="stat-completed" />
+          <StatCard icon={<Users color={colors.warning} size={18} />} label="Customers" value={String(stats.total_users || 0)} iconBg={colors.warningSoft} testID="stat-users" />
         </View>
 
-        {/* Quick links */}
         <View style={styles.linksGrid}>
           <TouchableOpacity testID="link-services" style={styles.linkCard} onPress={() => router.push("/admin/services")}>
-            <Text style={styles.linkEmoji}>🛠️</Text>
+            <View style={[styles.linkIconBox, { backgroundColor: colors.bgSubtle }]}>
+              <Briefcase color={colors.text} size={18} strokeWidth={2} />
+            </View>
             <Text style={styles.linkText}>Services</Text>
+            <Text style={styles.linkSub}>Catalogue & pricing</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="link-experts" style={styles.linkCard} onPress={() => router.push("/admin/experts")}>
-            <Text style={styles.linkEmoji}>👥</Text>
+            <View style={[styles.linkIconBox, { backgroundColor: colors.infoSoft }]}>
+              <Users color={colors.info} size={18} strokeWidth={2} />
+            </View>
             <Text style={styles.linkText}>Experts</Text>
+            <Text style={styles.linkSub}>CAs & legal team</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="link-leads" style={styles.linkCard} onPress={() => router.push("/admin/leads")}>
-            <Text style={styles.linkEmoji}>📞</Text>
-            <Text style={styles.linkText}>Leads</Text>
+            <View style={[styles.linkIconBox, { backgroundColor: colors.accentSoft }]}>
+              <PhoneCall color={colors.accent} size={18} strokeWidth={2} />
+            </View>
+            <Text style={styles.linkText}>Consultations</Text>
+            <Text style={styles.linkSub}>Inbound leads</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="link-analytics" style={styles.linkCard} onPress={() => router.push("/admin/analytics")}>
-            <Text style={styles.linkEmoji}>📊</Text>
+            <View style={[styles.linkIconBox, { backgroundColor: colors.warningSoft }]}>
+              <BarChart3 color={colors.warning} size={18} strokeWidth={2} />
+            </View>
             <Text style={styles.linkText}>Analytics</Text>
+            <Text style={styles.linkSub}>Revenue & trends</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Orders ({orders.length})</Text>
+          <View>
+            <Text style={styles.sectionTitle}>Recent Orders</Text>
+            <Text style={styles.sectionSub}>{orders.length} matching records</Text>
+          </View>
           <TouchableOpacity testID="open-filter" style={styles.filterBtn} onPress={() => setFilterOpen(true)}>
-            <Filter color={colors.text} size={14} />
+            <Filter color={colors.textSecondary} size={14} />
             <Text style={styles.filterText}>{filter}</Text>
           </TouchableOpacity>
         </View>
 
         {orders.length === 0 ? (
-          <View style={styles.empty}><Text style={styles.emptyText}>No orders with this status.</Text></View>
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>No orders match the selected filter.</Text>
+          </View>
         ) : (
-          <View style={{ gap: spacing.sm }}>
-            {orders.map((o) => (
-              <TouchableOpacity
-                key={o.id}
-                testID={`admin-order-${o.id}`}
-                style={styles.orderCard}
-                onPress={() => setSelectedOrder(o)}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.orderIdText}>#{o.id.slice(0, 8).toUpperCase()} · {o.user_name}</Text>
-                  <Text style={styles.orderService}>{o.service_name}</Text>
-                  <View style={styles.metaRow}>
-                    <Text style={styles.metaAmount}>{formatINR(o.amount)}</Text>
-                    <Text style={styles.metaDot}>·</Text>
-                    <Text style={[styles.metaStatus, { color: o.payment_status === "paid" ? colors.success : colors.warning }]}>
-                      {o.payment_status === "paid" ? "PAID" : "PENDING"}
-                    </Text>
+          <View style={styles.ordersList}>
+            {orders.map((o) => {
+              const isPaid = o.payment_status === "paid";
+              return (
+                <TouchableOpacity
+                  key={o.id}
+                  testID={`admin-order-${o.id}`}
+                  style={styles.orderCard}
+                  onPress={() => setSelectedOrder(o)}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.orderMetaTop}>
+                      <Text style={styles.orderIdText}>#{o.id.slice(0, 8).toUpperCase()}</Text>
+                      <Text style={styles.metaDot}>·</Text>
+                      <Text style={styles.orderCustomer}>{o.user_name}</Text>
+                    </View>
+                    <Text style={styles.orderService}>{o.service_name}</Text>
+                    <View style={styles.metaRow}>
+                      <Text style={styles.metaAmount}>{formatINR(o.amount)}</Text>
+                      <View style={[styles.payBadge, { backgroundColor: isPaid ? colors.successSoft : colors.warningSoft }]}>
+                        <Text style={[styles.metaStatus, { color: isPaid ? colors.success : colors.warning }]}>
+                          {isPaid ? "PAID" : "PENDING"}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
-                </View>
-                <View style={styles.statusTag}>
-                  <Text style={styles.statusTagText}>{o.status}</Text>
-                </View>
-                <ChevronRight color={colors.textTertiary} size={16} />
-              </TouchableOpacity>
-            ))}
+                  <View style={styles.statusTag}>
+                    <Text style={styles.statusTagText}>{o.status}</Text>
+                  </View>
+                  <ChevronRight color={colors.textTertiary} size={16} />
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
       </ScrollView>
 
-      {/* Filter Modal */}
-      <Modal visible={filterOpen} transparent animationType="slide" onRequestClose={() => setFilterOpen(false)}>
+      <Modal visible={filterOpen} transparent animationType="fade" onRequestClose={() => setFilterOpen(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setFilterOpen(false)}>
           <Pressable style={styles.modalSheet}>
             <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>Filter by status</Text>
+              <Text style={styles.modalTitle}>Filter Orders</Text>
               <TouchableOpacity onPress={() => setFilterOpen(false)}><X color={colors.text} size={20} /></TouchableOpacity>
             </View>
             {["All", ...STAGES].map((s) => (
@@ -163,7 +209,7 @@ export default function AdminDashboard() {
                 style={[styles.modalOption, filter === s && { backgroundColor: colors.accentSoft }]}
                 onPress={() => { setFilter(s); setFilterOpen(false); }}
               >
-                <Text style={[styles.modalOptionText, filter === s && { color: colors.accentDark, fontWeight: "800" }]}>{s}</Text>
+                <Text style={[styles.modalOptionText, filter === s && { color: colors.accentDark, fontWeight: "700" }]}>{s}</Text>
                 {filter === s ? <CheckCircle2 color={colors.accent} size={18} /> : null}
               </TouchableOpacity>
             ))}
@@ -171,12 +217,11 @@ export default function AdminDashboard() {
         </Pressable>
       </Modal>
 
-      {/* Order Detail Modal */}
-      <Modal visible={!!selectedOrder} transparent animationType="slide" onRequestClose={() => setSelectedOrder(null)}>
+      <Modal visible={!!selectedOrder} transparent animationType="fade" onRequestClose={() => setSelectedOrder(null)}>
         <Pressable style={styles.modalOverlay} onPress={() => setSelectedOrder(null)}>
           <Pressable style={[styles.modalSheet, { maxHeight: "85%" }]}>
             <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>Update Status</Text>
+              <Text style={styles.modalTitle}>Order Details & Status</Text>
               <TouchableOpacity onPress={() => setSelectedOrder(null)}><X color={colors.text} size={20} /></TouchableOpacity>
             </View>
             {selectedOrder ? (
@@ -192,17 +237,12 @@ export default function AdminDashboard() {
                   <Text style={styles.detailText}>{selectedOrder.service_name}</Text>
                   <Text style={styles.detailSub}>{formatINR(selectedOrder.amount)} · {selectedOrder.payment_status.toUpperCase()}</Text>
                 </View>
-                <View style={styles.detailBlock}>
-                  <Text style={styles.detailLabel}>CURRENT STATUS</Text>
-                  <Text style={styles.detailText}>{selectedOrder.status}</Text>
-                </View>
-
-                <Text style={styles.detailLabel}>CHANGE STATUS TO</Text>
+                <Text style={styles.detailLabel}>UPDATE STAGE</Text>
                 {STAGES.map((s) => (
                   <TouchableOpacity
                     key={s}
                     testID={`set-status-${s.toLowerCase().replace(/\s+/g, "-")}`}
-                    style={[styles.statusOption, s === selectedOrder.status && { opacity: 0.4 }]}
+                    style={[styles.statusOption, s === selectedOrder.status && { backgroundColor: colors.bgMuted, opacity: 0.6 }]}
                     disabled={s === selectedOrder.status}
                     onPress={() => updateStatus(s)}
                   >
@@ -219,10 +259,10 @@ export default function AdminDashboard() {
   );
 }
 
-function StatCard({ icon, label, value, tint, testID }: any) {
+function StatCard({ icon, label, value, iconBg, testID }: any) {
   return (
-    <View style={[styles.statCard, { backgroundColor: tint }]} testID={testID}>
-      <View style={styles.statIcon}>{icon}</View>
+    <View style={styles.statCard} testID={testID}>
+      <View style={[styles.statIcon, { backgroundColor: iconBg }]}>{icon}</View>
       <Text style={styles.statLabel}>{label}</Text>
       <Text style={styles.statValue}>{value}</Text>
     </View>
@@ -230,55 +270,98 @@ function StatCard({ icon, label, value, tint, testID }: any) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1, backgroundColor: colors.bgMuted },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  topBarWrap: { backgroundColor: colors.bg, borderBottomWidth: 1, borderColor: colors.border },
   topBar: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md,
+    paddingHorizontal: spacing.lg, paddingVertical: spacing.md,
+    maxWidth: 1080, width: "100%", alignSelf: "center",
+  },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  logoBox: {
+    width: 40, height: 40, borderRadius: radius.md,
+    backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder,
+    alignItems: "center", justifyContent: "center",
   },
   badge: { fontSize: 10, color: colors.accent, fontWeight: "800", letterSpacing: 1 },
-  topTitle: { fontSize: 28, fontWeight: "800", color: colors.text, letterSpacing: -0.8, marginTop: 2 },
+  topTitle: { fontSize: 20, fontWeight: "800", color: colors.text, letterSpacing: -0.4 },
+  topActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  ghostBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.md,
+    backgroundColor: colors.bgMuted, borderWidth: 1, borderColor: colors.border,
+  },
+  ghostBtnText: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
   logoutBtn: {
     flexDirection: "row", alignItems: "center", gap: 6,
     paddingHorizontal: 12, paddingVertical: 8,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong,
+    backgroundColor: colors.bg,
   },
   logoutText: { fontSize: 12, fontWeight: "700", color: colors.text },
+  scrollContent: {
+    padding: spacing.lg, paddingBottom: spacing.xxl,
+    maxWidth: 1080, width: "100%", alignSelf: "center",
+  },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
-  statCard: { width: "47%", borderRadius: radius.lg, padding: spacing.md },
-  statIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.7)", alignItems: "center", justifyContent: "center" },
-  statLabel: { fontSize: 11, color: colors.textSecondary, fontWeight: "700", letterSpacing: 0.4, marginTop: spacing.sm },
-  statValue: { fontSize: 22, color: colors.text, fontWeight: "800", marginTop: 4, letterSpacing: -0.5 },
+  statCard: {
+    flex: 1, minWidth: 160, backgroundColor: colors.bg,
+    borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+    padding: spacing.md, ...shadow.sm,
+  },
+  statIcon: { width: 36, height: 36, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+  statLabel: { fontSize: 12, color: colors.textSecondary, fontWeight: "600", marginTop: spacing.sm },
+  statValue: { fontSize: 24, color: colors.text, fontWeight: "800", marginTop: 4, letterSpacing: -0.5 },
+  linksGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.md },
+  linkCard: {
+    flex: 1, minWidth: 150, padding: spacing.md, backgroundColor: colors.bg,
+    borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, ...shadow.sm,
+  },
+  linkIconBox: { width: 36, height: 36, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  linkText: { fontSize: 14, fontWeight: "700", color: colors.text },
+  linkSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   sectionHead: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     marginTop: spacing.xl, marginBottom: spacing.md,
   },
   sectionTitle: { fontSize: 18, fontWeight: "800", color: colors.text, letterSpacing: -0.3 },
+  sectionSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   filterBtn: {
     flexDirection: "row", alignItems: "center", gap: 6,
-    paddingHorizontal: 10, paddingVertical: 6,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.bg,
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, ...shadow.sm,
   },
   filterText: { fontSize: 12, fontWeight: "700", color: colors.text },
+  ordersList: { gap: spacing.sm },
   orderCard: {
-    flexDirection: "row", alignItems: "center", gap: spacing.sm,
-    padding: spacing.md, backgroundColor: colors.card,
-    borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg,
+    flexDirection: "row", alignItems: "center", gap: spacing.md,
+    padding: spacing.md, backgroundColor: colors.bg,
+    borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, ...shadow.sm,
   },
+  orderMetaTop: { flexDirection: "row", alignItems: "center", gap: 6 },
   orderIdText: { fontSize: 11, color: colors.textSecondary, fontWeight: "700", letterSpacing: 0.4 },
-  orderService: { fontSize: 14, fontWeight: "700", color: colors.text, marginTop: 2 },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
-  metaAmount: { fontSize: 12, color: colors.text, fontWeight: "800" },
+  orderCustomer: { fontSize: 12, color: colors.textSecondary, fontWeight: "600" },
+  orderService: { fontSize: 15, fontWeight: "700", color: colors.text, marginTop: 3 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
+  metaAmount: { fontSize: 13, color: colors.text, fontWeight: "800" },
   metaDot: { color: colors.textTertiary },
+  payBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.sm },
   metaStatus: { fontSize: 10, fontWeight: "800", letterSpacing: 0.4 },
-  statusTag: { backgroundColor: colors.bgMuted, paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.sm },
-  statusTagText: { fontSize: 10, fontWeight: "800", color: colors.text, letterSpacing: 0.3 },
-  empty: { padding: spacing.xl, alignItems: "center" },
-  emptyText: { color: colors.textSecondary, fontSize: 13 },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
+  statusTag: {
+    backgroundColor: colors.bgSubtle, borderWidth: 1, borderColor: colors.border,
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.sm,
+  },
+  statusTagText: { fontSize: 11, fontWeight: "700", color: colors.text },
+  emptyCard: {
+    padding: spacing.xl, alignItems: "center", backgroundColor: colors.bg,
+    borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+  },
+  emptyText: { color: colors.textSecondary, fontSize: 14 },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.5)", justifyContent: "center", padding: spacing.md },
   modalSheet: {
-    backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
-    padding: spacing.lg, paddingBottom: spacing.xl,
+    backgroundColor: colors.bg, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border,
+    padding: spacing.lg, maxWidth: 460, width: "100%", alignSelf: "center", ...shadow.lg,
   },
   modalHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.md },
   modalTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
@@ -287,19 +370,14 @@ const styles = StyleSheet.create({
     padding: spacing.md, borderRadius: radius.md, marginBottom: 6,
   },
   modalOptionText: { fontSize: 14, color: colors.text, fontWeight: "600" },
-  detailBlock: { marginBottom: spacing.md },
-  detailLabel: { fontSize: 10, color: colors.textSecondary, fontWeight: "800", letterSpacing: 0.6, marginBottom: 4 },
+  detailBlock: { marginBottom: spacing.md, paddingBottom: spacing.sm, borderBottomWidth: 1, borderColor: colors.border },
+  detailLabel: { fontSize: 10, color: colors.textSecondary, fontWeight: "800", letterSpacing: 0.6, marginBottom: 6 },
   detailText: { fontSize: 15, color: colors.text, fontWeight: "700" },
-  detailSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  detailSub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   statusOption: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
-    marginBottom: 6,
+    padding: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, marginBottom: 8,
   },
   statusOptionText: { fontSize: 14, fontWeight: "700", color: colors.text },
-  currentTag: { fontSize: 9, fontWeight: "800", color: colors.accent, letterSpacing: 0.5 },
-  linksGrid: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
-  linkCard: { flex: 1, padding: spacing.md, alignItems: "center", backgroundColor: colors.bgMuted, borderRadius: radius.lg },
-  linkEmoji: { fontSize: 24 },
-  linkText: { fontSize: 12, fontWeight: "800", color: colors.text, marginTop: 6 },
+  currentTag: { fontSize: 10, fontWeight: "800", color: colors.accent, letterSpacing: 0.5 },
 });

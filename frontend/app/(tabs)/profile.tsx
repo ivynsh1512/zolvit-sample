@@ -122,7 +122,7 @@ export default function ProfileScreen() {
           <Text style={styles.logoutText}>Sign out</Text>
         </TouchableOpacity>
 
-        <Text style={styles.version}>TaxLegal Pro v1.1 · Made in India 🇮🇳</Text>
+        <Text style={styles.version}>Zolvit · Wadhwani Associates</Text>
       </ScrollView>
     </SafeAreaView>
   );

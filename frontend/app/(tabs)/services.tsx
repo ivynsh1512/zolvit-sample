@@ -101,7 +101,7 @@ export default function ServicesScreen() {
                   <Text style={styles.cardPrice}>{formatINR(item.price)}</Text>
                   <Text style={styles.cardPriceStrike}>{formatINR(item.original_price)}</Text>
                 </View>
-                <Text style={styles.cardTimeline}>⚡ {item.timeline}</Text>
+                <Text style={styles.cardTimeline}>{item.timeline}</Text>
               </View>
               <View style={styles.arrowBtn}>
                 <ArrowRight color={colors.primaryFg} size={16} strokeWidth={2.5} />
