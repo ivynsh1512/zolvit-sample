@@ -1,24 +1,39 @@
-import React from "react";
-import { Tabs } from "expo-router";
+import React, { useEffect } from "react";
+import { useWindowDimensions } from "react-native";
+import { Tabs, useRouter } from "expo-router";
 import { Home, Briefcase, Package, User } from "lucide-react-native";
+import { useAuth, isStaffRole } from "../../src/auth";
 import { colors, shadow } from "../../src/theme";
 
 export default function TabsLayout() {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 1024;
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && user && isStaffRole(user.role)) {
+      router.replace("/admin");
+    }
+  }, [user, loading, router]);
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
+        tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textTertiary,
-        tabBarStyle: {
-          backgroundColor: colors.bg,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 8,
-          ...shadow.sm,
-        },
+        tabBarStyle: isDesktop
+          ? { display: "none" }
+          : {
+              backgroundColor: colors.bg,
+              borderTopColor: colors.border,
+              borderTopWidth: 1,
+              height: 64,
+              paddingBottom: 8,
+              paddingTop: 8,
+              ...shadow.sm,
+            },
         tabBarLabelStyle: { fontSize: 11, fontWeight: "700", letterSpacing: 0.2 },
       }}
     >

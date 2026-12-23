@@ -33,6 +33,7 @@ export interface UserRow {
   push_token: string | null;
   account_status: string;
   disabled: number;
+  permissions_json?: string;
   created_at: string;
   updated_at: string;
 }

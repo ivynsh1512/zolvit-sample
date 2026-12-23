@@ -6,13 +6,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Link, useRouter } from "expo-router";
 import { User, Mail, Lock, Phone, ShieldCheck, Gift, CheckCircle2, Eye, EyeOff } from "lucide-react-native";
-import { useAuth } from "../../src/auth";
+import { useAuth, isStaffRole } from "../../src/auth";
 import { toErrorMessage } from "../../src/errors";
 import { colors, spacing, radius, shadow } from "../../src/theme";
 
 export default function SignupScreen() {
   const router = useRouter();
-  const { register, loginWithGoogle, resendVerificationEmail, refreshUser } = useAuth();
+  const { register, loginWithGoogle, resendVerificationEmail, refreshUser, user } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -55,8 +55,7 @@ export default function SignupScreen() {
     setGoogleLoading(true);
     try {
       const u = await loginWithGoogle();
-      const isAdmin = u.role === "admin" || u.role === "super_admin";
-      router.replace(isAdmin ? "/admin" : "/(tabs)/home");
+      router.replace(isStaffRole(u.role) ? "/admin" : "/(tabs)/home");
     } catch (e: unknown) {
       setError(toErrorMessage(e, "Google sign-up failed"));
     } finally {
@@ -82,7 +81,7 @@ export default function SignupScreen() {
     setLoading(true);
     try {
       await refreshUser();
-      router.replace("/(tabs)/home");
+      router.replace(isStaffRole(user?.role) ? "/admin" : "/(tabs)/home");
     } finally {
       setLoading(false);
     }

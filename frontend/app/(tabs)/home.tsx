@@ -1,341 +1,559 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, RefreshControl, FlatList,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
+  RefreshControl, ActivityIndicator, Image, useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import {
-  ShieldCheck, ArrowRight, TrendingUp, Receipt, Briefcase,
-  FileCheck2, CalendarCheck, Building2, Users, User as UserIcon,
-  Handshake, Award, Utensils, Globe, Store, Copyright, FileText,
-  PhoneCall, MessageSquare, Package, Star, LogIn,
+  Search, ShieldCheck, ArrowRight, Bell, Star, Scale,
+  Briefcase, BookOpen, Phone, CheckCircle2, Lock, Package, Clock,
 } from "lucide-react-native";
-import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { colors, spacing, radius, shadow, formatINR, CATEGORY_META } from "../../src/theme";
+import { api } from "../../src/api";
+import { Service, Order } from "../../src/types";
+import { colors, spacing, radius, shadow, formatINR } from "../../src/theme";
 
-const ICONS: Record<string, any> = {
-  Receipt, Briefcase, TrendingUp, FileCheck2, CalendarCheck, Building2,
-  Users, User: UserIcon, Handshake, Award, Utensils, Globe, Store,
-  ShieldCheck, Copyright, FileText,
-};
-
-const CAT_ICON: Record<string, any> = {
-  "Tax Filing": Receipt,
-  "GST": FileCheck2,
-  "Company Registration": Building2,
-  "Licenses": Award,
-  "Intellectual Property": ShieldCheck,
+const STATUS_LABELS: Record<string, string> = {
+  placed: "Order Placed",
+  docs_pending: "Documents Pending",
+  under_review: "Under Review",
+  filed: "Filed with Govt",
+  completed: "Completed",
+  cancelled: "Cancelled",
 };
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { user } = useAuth();
-  const [categories, setCategories] = useState<any[]>([]);
-  const [featured, setFeatured] = useState<any[]>([]);
-  const [popular, setPopular] = useState<any[]>([]);
-  const [packages, setPackages] = useState<any[]>([]);
-  const [testimonials, setTestimonials] = useState<any[]>([]);
-  const [articles, setArticles] = useState<any[]>([]);
+  const { user, logout } = useAuth();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 1024;
+  const isTablet = width >= 640 && width < 1024;
+  const containerPad = isDesktop ? spacing.xl : spacing.lg;
+
+  const [services, setServices] = useState<Service[]>([]);
+  const [packages, setPackages] = useState<Record<string, unknown>[]>([]);
+  const [testimonials, setTestimonials] = useState<Record<string, unknown>[]>([]);
+  const [articles, setArticles] = useState<Record<string, unknown>[]>([]);
+  const [recentOrders, setRecentOrders] = useState<Order[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [search, setSearch] = useState("");
+  const [selectedCat, setSelectedCat] = useState("All");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [cats, feat, all, pkgs, tes, arts]: any = await Promise.all([
-        api.categories(), api.services({ featured: true }), api.services(),
-        api.packages(), api.testimonials(), api.knowledge(),
+      const [svcs, pkgs, tests, arts] = await Promise.all([
+        api.services().catch(() => [] as Service[]),
+        api.packages().catch(() => []),
+        api.testimonials().catch(() => []),
+        api.knowledge().catch(() => []),
       ]);
-      setCategories(cats);
-      setFeatured(feat);
-      setPopular(all.filter((s: any) => s.popular));
-      setPackages(pkgs);
-      setTestimonials(tes);
-      setArticles(arts);
+      setServices(Array.isArray(svcs) ? svcs : []);
+      setPackages(Array.isArray(pkgs) ? pkgs : []);
+      setTestimonials(Array.isArray(tests) ? tests : []);
+      setArticles(Array.isArray(arts) ? arts : []);
+
+      if (user) {
+        const [n, ords] = await Promise.all([
+          api.notifications().catch(() => ({ unread: 0, items: [] })),
+          api.myOrders().catch(() => [] as Order[]),
+        ]);
+        setUnread(n?.unread || 0);
+        setRecentOrders(Array.isArray(ords) ? ords.slice(0, 3) : []);
+      } else {
+        setUnread(0);
+        setRecentOrders([]);
+      }
     } catch (e) {
       console.error(e);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => { load(); }, [load]);
 
-  const onRefresh = () => { setRefreshing(true); load(); };
+  const categories = ["All", ...Array.from(new Set(services.map((s) => s.category).filter(Boolean)))];
+
+  const filtered = services.filter((s) => {
+    const matchesCat = selectedCat === "All" || s.category === selectedCat;
+    const q = search.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      s.name.toLowerCase().includes(q) ||
+      s.category.toLowerCase().includes(q) ||
+      (s.short_desc || "").toLowerCase().includes(q);
+    return matchesCat && matchesQuery;
+  });
+
+  const handleBookService = (slug: string) => {
+    if (!user) {
+      router.push("/(auth)/login");
+      return;
+    }
+    router.push(`/service/${slug}`);
+  };
 
   if (loading) {
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.center}><ActivityIndicator color={colors.accent} size="large" /></View>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
       </SafeAreaView>
     );
   }
 
+  const cardWidthStyle = isDesktop
+    ? { width: "31.8%" as const }
+    : isTablet
+      ? { width: "48.2%" as const }
+      : { width: "100%" as const };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="home-screen">
-      <ScrollView
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
-        contentContainerStyle={styles.container}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.brandGroup}>
-            <View style={styles.logoBox}>
-              <ShieldCheck color={colors.accent} size={22} strokeWidth={2.4} />
+      {/* Top Corporate Announcement Bar */}
+      <View style={styles.topBar}>
+        <View style={[styles.container, styles.topBarInner, { paddingHorizontal: containerPad }]}>
+          <Text style={styles.topBarText} numberOfLines={1}>
+            Chartered Accountants & Legal Advisors • GST, Income Tax, ROC & Registrations
+          </Text>
+          {isDesktop && (
+            <View style={styles.topBarRight}>
+              <Phone size={13} color="#CBD5E1" />
+              <Text style={styles.topBarPhone}>+91 96968 93625</Text>
+              <Text style={styles.topBarDivider}>|</Text>
+              <TouchableOpacity onPress={() => router.push(user ? "/(tabs)/orders" : "/(auth)/login")}>
+                <Text style={styles.topBarLink}>{user ? "Client Portal" : "Portal Login"}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* Sticky White Main Navbar */}
+      <View style={styles.navbar}>
+        <View style={[styles.container, styles.navInner, { paddingHorizontal: containerPad }]}>
+          <TouchableOpacity style={styles.brandRow} onPress={() => router.push("/(tabs)/home")}>
+            <View style={styles.logoBadge}>
+              <Scale color="#FFFFFF" size={18} strokeWidth={2.2} />
             </View>
             <View>
-              <Text style={styles.brandTitle}>Wadhwani LegalPro</Text>
-              <Text style={styles.brandSub}>
-                {user ? `Welcome back, ${user.name.split(" ")[0]}` : "Tax, GST & Legal Compliance"}
+              <Text style={styles.brandName}>Wadhwani LegalPro</Text>
+              <Text style={styles.brandSub}>Tax & Corporate Compliance</Text>
+            </View>
+          </TouchableOpacity>
+
+          {isDesktop && (
+            <View style={styles.navLinks}>
+              <TouchableOpacity onPress={() => router.push("/(tabs)/home")}>
+                <Text style={[styles.navLink, styles.navLinkActive]}>Home</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push("/(tabs)/services")}>
+                <Text style={styles.navLink}>Services</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push(user ? "/(tabs)/orders" : "/(auth)/login")}>
+                <Text style={styles.navLink}>My Orders</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push("/consultation")}>
+                <Text style={styles.navLink}>Consultations</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push("/knowledge")}>
+                <Text style={styles.navLink}>Guides</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          <View style={styles.navActions}>
+            {user ? (
+              <>
+                <TouchableOpacity
+                  testID="notifications-btn"
+                  style={styles.bellBtn}
+                  onPress={() => router.push("/notifications")}
+                >
+                  <Bell color={colors.text} size={18} strokeWidth={2.1} />
+                  {unread > 0 && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.userPill}
+                  onPress={() => router.push("/(tabs)/profile")}
+                >
+                  <Text style={styles.userPillText} numberOfLines={1}>
+                    {user.name.split(" ")[0]}
+                  </Text>
+                </TouchableOpacity>
+                {isDesktop && (
+                  <TouchableOpacity style={styles.outlineSmBtn} onPress={logout}>
+                    <Text style={styles.outlineSmBtnText}>Sign Out</Text>
+                  </TouchableOpacity>
+                )}
+              </>
+            ) : (
+              <>
+                <TouchableOpacity
+                  style={styles.outlineSmBtn}
+                  onPress={() => router.push("/(auth)/login")}
+                >
+                  <Text style={styles.outlineSmBtnText}>Sign In</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.primarySmBtn}
+                  onPress={() => router.push("/(auth)/signup")}
+                >
+                  <Text style={styles.primarySmBtnText}>Get Started</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+      >
+        {/* Corporate Hero Section */}
+        <View style={styles.heroBand}>
+          <View style={[styles.container, isDesktop ? styles.heroGrid : styles.heroStack, { paddingHorizontal: containerPad }]}>
+            <View style={{ flex: 1 }}>
+              <View style={styles.heroPill}>
+                <ShieldCheck color="#60A5FA" size={14} />
+                <Text style={styles.heroPillText}>Trusted Legal, Tax & ROC Compliance</Text>
+              </View>
+              <Text style={[styles.heroTitle, isDesktop && { fontSize: 40, lineHeight: 48 }]}>
+                {user
+                  ? `Welcome back, ${user.name.split(" ")[0]}.`
+                  : "Corporate Legal, GST & Tax Compliance Made Effortless."}
+              </Text>
+              <Text style={styles.heroDesc}>
+                {user
+                  ? "Browse verified compliance services, upload documents securely, and track every filing milestone in real time."
+                  : "Transparent fixed pricing, dedicated Chartered Accountants, and real-time online order tracking for Indian businesses and individuals."}
+              </Text>
+
+              <View style={styles.heroCtaRow}>
+                <TouchableOpacity
+                  style={styles.heroPrimaryBtn}
+                  onPress={() => router.push("/(tabs)/services")}
+                >
+                  <Text style={styles.heroPrimaryText}>Browse Services</Text>
+                  <ArrowRight color="#FFFFFF" size={16} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.heroSecondaryBtn}
+                  onPress={() => router.push("/consultation")}
+                >
+                  <Text style={styles.heroSecondaryText}>Book Expert Consultation</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Right Hero Card */}
+            <View style={[styles.heroCard, isDesktop && { width: 390 }]}>
+              <Text style={styles.heroCardEyebrow}>WHY WADHWANI LEGALPRO</Text>
+              <Text style={styles.heroCardTitle}>End-to-End Filing Guarantee</Text>
+              <View style={styles.heroCardList}>
+                <View style={styles.heroCardItem}>
+                  <CheckCircle2 color={colors.accent} size={17} />
+                  <Text style={styles.heroCardItemText}>Public catalog with transparent fixed fees</Text>
+                </View>
+                <View style={styles.heroCardItem}>
+                  <CheckCircle2 color={colors.accent} size={17} />
+                  <Text style={styles.heroCardItemText}>Secure encrypted document vault & tracking</Text>
+                </View>
+                <View style={styles.heroCardItem}>
+                  <CheckCircle2 color={colors.accent} size={17} />
+                  <Text style={styles.heroCardItemText}>Dedicated CA & Legal team assignment</Text>
+                </View>
+              </View>
+              {!user && (
+                <TouchableOpacity
+                  style={styles.heroCardBtn}
+                  onPress={() => router.push("/(auth)/login")}
+                >
+                  <Lock color={colors.primary} size={15} />
+                  <Text style={styles.heroCardBtnText}>Sign in to place an order</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </View>
+
+        {/* Logged-in Client Recent Orders Strip */}
+        {user && (
+          <View style={[styles.container, { paddingHorizontal: containerPad, marginTop: spacing.lg }]}>
+            <View style={styles.trackerBanner}>
+              <View style={styles.rowBetween}>
+                <View>
+                  <Text style={styles.trackerEyebrow}>CLIENT PORTAL</Text>
+                  <Text style={styles.trackerHeading}>
+                    {recentOrders.length > 0 ? "Your Recent Orders" : "Ready to start your first filing?"}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => router.push("/(tabs)/orders")}>
+                  <Text style={styles.linkText}>View All Orders</Text>
+                </TouchableOpacity>
+              </View>
+
+              {recentOrders.length > 0 ? (
+                <View style={[styles.orderStripGrid, isDesktop && { flexDirection: "row" }]}>
+                  {recentOrders.map((ord) => (
+                    <TouchableOpacity
+                      key={ord.id}
+                      style={[styles.orderMiniCard, isDesktop && { flex: 1 }]}
+                      onPress={() => router.push(`/order/${ord.id}`)}
+                    >
+                      <View style={styles.rowBetween}>
+                        <Text style={styles.orderMiniNum}>#{ord.id.slice(0, 8).toUpperCase()}</Text>
+                        <View style={styles.statusChip}>
+                          <Text style={styles.statusChipText}>{STATUS_LABELS[ord.status] || ord.status}</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.orderMiniName} numberOfLines={1}>{ord.service_name}</Text>
+                      <View style={styles.rowBetween}>
+                        <Text style={styles.orderMiniPrice}>{formatINR(ord.amount)}</Text>
+                        <Text style={styles.orderMiniLink}>Track Progress →</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : (
+                <Text style={styles.emptyTrackerText}>
+                  Select any service below to place an order and upload your documents.
+                </Text>
+              )}
+            </View>
+          </View>
+        )}
+
+        {/* Service Catalog Section */}
+        <View style={[styles.container, { paddingHorizontal: containerPad, marginTop: spacing.xl }]}>
+          <View style={[styles.catalogHeader, isDesktop && styles.rowBetween]}>
+            <View>
+              <Text style={styles.sectionEyebrow}>SERVICE CATALOG</Text>
+              <Text style={styles.sectionTitle}>Transparent Legal & Tax Solutions</Text>
+              <Text style={styles.sectionSub}>
+                Browse all services and pricing freely. Sign in when you are ready to place an order.
               </Text>
             </View>
+            <View style={[styles.searchBox, isDesktop && { width: 320 }]}>
+              <Search color={colors.textTertiary} size={17} />
+              <TextInput
+                testID="home-search-input"
+                style={styles.searchInput}
+                placeholder="Search GST, ITR, Company, Trademark..."
+                placeholderTextColor={colors.textTertiary}
+                value={search}
+                onChangeText={setSearch}
+              />
+            </View>
           </View>
-          {user ? (
-            <TouchableOpacity style={styles.accountPill} onPress={() => router.push("/(tabs)/profile")}>
-              <ShieldCheck color={colors.accent} size={14} />
-              <Text style={styles.accountPillText}>Verified Portal</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              testID="home-signin-button"
-              style={styles.signinPill}
-              onPress={() => router.push("/(auth)/login")}
-            >
-              <LogIn color={colors.primaryFg} size={14} />
-              <Text style={styles.signinPillText}>Sign In</Text>
-            </TouchableOpacity>
-          )}
-        </View>
 
-        {/* Hero */}
-        <TouchableOpacity
-          testID="hero-file-itr"
-          style={styles.hero}
-          onPress={() => router.push("/service/itr-salaried")}
-          activeOpacity={0.92}
-        >
-          <View style={styles.heroBadge}>
-            <Text style={styles.heroBadgeText}>CA-ASSISTED COMPLIANCE</Text>
-          </View>
-          <Text style={styles.heroTitle}>Tax & Legal filings, handled end-to-end</Text>
-          <Text style={styles.heroSubtitle}>
-            Transparent fixed pricing, dedicated Chartered Accountants, and secure document tracking. Starts at ₹499.
-          </Text>
-          <View style={styles.heroCta}>
-            <Text style={styles.heroCtaText}>Start Income Tax Filing</Text>
-            <ArrowRight color="#fff" size={16} strokeWidth={2.5} />
-          </View>
-        </TouchableOpacity>
+          {/* Category Filter Chips */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.catRow}
+          >
+            {categories.map((cat) => {
+              const active = selectedCat === cat;
+              return (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.catChip, active && styles.catChipActive]}
+                  onPress={() => setSelectedCat(cat)}
+                >
+                  <Text style={[styles.catChipText, active && styles.catChipTextActive]}>{cat}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
 
-        {/* Categories */}
-        <Text style={styles.sectionTitle}>Practice Areas</Text>
-        <View style={styles.categoryGrid}>
-          {categories.map((c) => {
-            const meta = CATEGORY_META[c.name] || { color: colors.accent, soft: colors.accentSoft, emoji: "" };
-            const CatIcon = CAT_ICON[c.name] || FileText;
-            return (
-              <TouchableOpacity
-                key={c.name}
-                testID={`category-${c.name.toLowerCase().replace(/\s+/g, "-")}`}
-                style={styles.catCard}
-                onPress={() => router.push({ pathname: "/(tabs)/services", params: { category: c.name } })}
-              >
-                <View style={[styles.catIcon, { backgroundColor: meta.soft }]}>
-                  <CatIcon color={meta.color} size={20} strokeWidth={2.2} />
-                </View>
-                <Text style={styles.catName}>{c.name}</Text>
-                <Text style={styles.catCount}>{c.count} services</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+          {/* Responsive Catalog Grid */}
+          <View style={styles.catalogGrid}>
+            {filtered.map((item) => (
+              <View key={item.slug} style={[styles.serviceCard, cardWidthStyle]}>
+                {item.image_url ? (
+                  <Image source={{ uri: item.image_url }} style={styles.serviceImg} resizeMode="cover" />
+                ) : (
+                  <View style={styles.serviceImgPlaceholder}>
+                    <Briefcase color={colors.primary} size={24} />
+                  </View>
+                )}
 
-        {/* Featured */}
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Featured Services</Text>
-          <TouchableOpacity onPress={() => router.push("/(tabs)/services")}>
-            <Text style={styles.seeAll}>View all</Text>
-          </TouchableOpacity>
-        </View>
-        <FlatList
-          horizontal
-          data={featured}
-          keyExtractor={(i) => i.slug}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}
-          renderItem={({ item }) => {
-            const Icon = ICONS[item.icon] || FileText;
-            return (
-              <TouchableOpacity
-                testID={`featured-${item.slug}`}
-                style={styles.featuredCard}
-                onPress={() => router.push(`/service/${item.slug}`)}
-              >
-                <View style={[styles.featuredIcon, { backgroundColor: colors.accentSoft }]}>
-                  <Icon color={colors.accent} size={20} strokeWidth={2.1} />
-                </View>
-                <Text style={styles.featuredCategory}>{item.category.toUpperCase()}</Text>
-                <Text style={styles.featuredName} numberOfLines={2}>{item.name}</Text>
-                <View style={styles.priceRow}>
-                  <Text style={styles.price}>{formatINR(item.price)}</Text>
-                  <Text style={styles.priceStrike}>{formatINR(item.original_price)}</Text>
-                </View>
-              </TouchableOpacity>
-            );
-          }}
-        />
+                <View style={styles.serviceBody}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.serviceCat}>{item.category}</Text>
+                    {item.timeline && (
+                      <View style={styles.timeRow}>
+                        <Clock color={colors.textTertiary} size={12} />
+                        <Text style={styles.timeText}>{item.timeline}</Text>
+                      </View>
+                    )}
+                  </View>
 
-        {/* Popular */}
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Most Requested</Text>
-        </View>
-        <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
-          {popular.map((item) => {
-            const Icon = ICONS[item.icon] || FileText;
-            return (
-              <TouchableOpacity
-                key={item.slug}
-                testID={`popular-${item.slug}`}
-                style={styles.popularCard}
-                onPress={() => router.push(`/service/${item.slug}`)}
-              >
-                <View style={styles.popularIcon}>
-                  <Icon color={colors.text} size={20} strokeWidth={2} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.popularCategory}>{item.category}</Text>
-                  <Text style={styles.popularName}>{item.name}</Text>
-                  <Text style={styles.popularDesc} numberOfLines={1}>{item.short_desc}</Text>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Text style={styles.popularPrice}>{formatINR(item.price)}</Text>
-                  <ArrowRight color={colors.textTertiary} size={16} />
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+                  <Text style={styles.serviceName} numberOfLines={2}>{item.name}</Text>
+                  <Text style={styles.serviceDesc} numberOfLines={2}>{item.short_desc}</Text>
 
-        {/* Consultation CTA */}
-        <TouchableOpacity testID="home-consult" style={styles.consultBanner} onPress={() => router.push("/consult")}>
-          <View style={styles.consultIconBox}>
-            <PhoneCall color={colors.accent} size={20} strokeWidth={2.2} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.consultTitle}>Schedule an Expert Consultation</Text>
-            <Text style={styles.consultSub}>Speak directly with a Chartered Accountant or Legal Advisor</Text>
-          </View>
-          <View style={styles.consultBtn}>
-            <Text style={styles.consultBtnText}>Book Call</Text>
-          </View>
-        </TouchableOpacity>
+                  <View style={styles.serviceFooter}>
+                    <View>
+                      <Text style={styles.priceLabel}>Starting at</Text>
+                      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+                        <Text style={styles.price}>{formatINR(item.price)}</Text>
+                        {item.original_price && item.original_price > item.price && (
+                          <Text style={styles.origPrice}>{formatINR(item.original_price)}</Text>
+                        )}
+                      </View>
+                    </View>
 
-        {/* Packages */}
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Business Bundles</Text>
-        </View>
-        <FlatList
-          horizontal
-          data={packages}
-          keyExtractor={(i) => i.id}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}
-          renderItem={({ item }) => (
-            <TouchableOpacity testID={`pkg-${item.id}`} style={styles.pkgCard} onPress={() => router.push("/(tabs)/services")}>
-              <View style={styles.pkgHeader}>
-                <View style={styles.pkgIconBox}>
-                  <Package color={colors.accent} size={18} />
-                </View>
-                <View style={styles.pkgSave}>
-                  <Text style={styles.pkgSaveText}>SAVE {formatINR(item.savings)}</Text>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <TouchableOpacity
+                        style={styles.detailsBtn}
+                        onPress={() => router.push(`/service/${item.slug}`)}
+                      >
+                        <Text style={styles.detailsBtnText}>Details</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.bookBtn}
+                        onPress={() => handleBookService(item.slug)}
+                      >
+                        <Text style={styles.bookBtnText}>{user ? "Order" : "Buy"}</Text>
+                        <ArrowRight color="#FFFFFF" size={14} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 </View>
               </View>
-              <Text style={styles.pkgName}>{item.name}</Text>
-              <Text style={styles.pkgTagline} numberOfLines={2}>{item.tagline}</Text>
-              <View style={styles.pkgPrices}>
-                <Text style={styles.pkgPrice}>{formatINR(item.price)}</Text>
-                <Text style={styles.pkgStrike}>{formatINR(item.original_price)}</Text>
-              </View>
-            </TouchableOpacity>
-          )}
-        />
-
-        {/* Trust */}
-        <View style={styles.trustBlock}>
-          <Text style={styles.trustTitle}>Built for Indian Businesses & Founders</Text>
-          <View style={styles.trustRow}>
-            <View style={styles.trustStat}>
-              <Text style={styles.trustStatNum}>4.8 / 5</Text>
-              <Text style={styles.trustStatLabel}>Client Rating</Text>
-            </View>
-            <View style={styles.trustStat}>
-              <Text style={styles.trustStatNum}>500+</Text>
-              <Text style={styles.trustStatLabel}>Verified CAs & Lawyers</Text>
-            </View>
-            <View style={styles.trustStat}>
-              <Text style={styles.trustStatNum}>100%</Text>
-              <Text style={styles.trustStatLabel}>Encrypted Storage</Text>
-            </View>
-          </View>
-          <View style={styles.partnerRow}>
-            {["MCA", "GSTN", "ICAI", "ICSI", "ISO 27001"].map((p) => (
-              <View key={p} style={styles.partnerChip}><Text style={styles.partnerText}>{p}</Text></View>
             ))}
           </View>
         </View>
 
-        {/* Testimonials */}
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Client Stories</Text>
-        </View>
-        <FlatList
-          horizontal
-          data={testimonials}
-          keyExtractor={(_, i) => String(i)}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}
-          renderItem={({ item }) => (
-            <View style={styles.testCard}>
-              <View style={styles.starsRow}>
-                {Array.from({ length: item.rating || 5 }).map((_, idx) => (
-                  <Star key={idx} color="#F59E0B" fill="#F59E0B" size={14} />
-                ))}
-              </View>
-              <Text style={styles.testText} numberOfLines={4}>{item.text}</Text>
-              <Text style={styles.testName}>{item.name} · {item.city}</Text>
-              <View style={styles.testService}><Text style={styles.testServiceText}>{item.service}</Text></View>
+        {/* Compliance Bundles */}
+        {packages.length > 0 && (
+          <View style={[styles.container, { paddingHorizontal: containerPad, marginTop: spacing.xl }]}>
+            <Text style={styles.sectionEyebrow}>ANNUAL RETAINERS</Text>
+            <Text style={styles.sectionTitle}>Business Compliance Bundles</Text>
+            <View style={[styles.catalogGrid, { marginTop: spacing.md }]}>
+              {packages.map((p: Record<string, unknown>, idx) => (
+                <View key={String(p.id || idx)} style={[styles.bundleCard, cardWidthStyle]}>
+                  <View style={styles.bundleTop}>
+                    <Text style={styles.bundleName}>{String(p.name || "")}</Text>
+                    <View style={styles.saveBadge}>
+                      <Text style={styles.saveBadgeText}>SAVE {String(p.savings_percent || 20)}%</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.bundleDesc}>{String(p.tagline || p.description || "")}</Text>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.bundlePrice}>{formatINR(Number(p.price || 0))}</Text>
+                    <TouchableOpacity
+                      style={styles.bookBtn}
+                      onPress={() => router.push(user ? "/(tabs)/services" : "/(auth)/login")}
+                    >
+                      <Text style={styles.bookBtnText}>{user ? "Explore" : "Login to Buy"}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
             </View>
-          )}
-        />
+          </View>
+        )}
 
-        {/* Knowledge Hub teaser */}
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Compliance Guides</Text>
-          <TouchableOpacity testID="all-articles" onPress={() => router.push("/blog")}>
-            <Text style={styles.seeAll}>All guides</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
-          {articles.slice(0, 3).map((a) => (
-            <TouchableOpacity key={a.id} testID={`home-article-${a.id}`} style={styles.artCard} onPress={() => router.push({ pathname: "/blog", params: { id: a.id } })}>
+        {/* Knowledge Guides & Reviews */}
+        <View style={[styles.container, { paddingHorizontal: containerPad, marginTop: spacing.xl }]}>
+          <View style={isDesktop ? styles.twoColRow : { gap: spacing.lg }}>
+            {articles.length > 0 && (
               <View style={{ flex: 1 }}>
-                <Text style={styles.artCat}>{a.category.toUpperCase()}</Text>
-                <Text style={styles.artTitle} numberOfLines={2}>{a.title}</Text>
-                <Text style={styles.artMin}>{a.read_min} min read</Text>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.sectionTitle}>Legal & Tax Guides</Text>
+                  <TouchableOpacity onPress={() => router.push("/knowledge")}>
+                    <Text style={styles.linkText}>All Guides</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={{ gap: 10, marginTop: 12 }}>
+                  {articles.slice(0, 3).map((a: Record<string, unknown>, idx) => (
+                    <TouchableOpacity
+                      key={String(a.id || idx)}
+                      style={styles.guideCard}
+                      onPress={() => router.push(`/knowledge?id=${a.id}`)}
+                    >
+                      <BookOpen color={colors.primary} size={18} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.guideTitle} numberOfLines={1}>{String(a.title || "")}</Text>
+                        <Text style={styles.guideMeta}>{String(a.category || "Compliance")} • {String(a.read_time || "4 min read")}</Text>
+                      </View>
+                      <ArrowRight color={colors.textTertiary} size={16} />
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
-              <ArrowRight color={colors.textTertiary} size={16} />
-            </TouchableOpacity>
-          ))}
+            )}
+
+            {testimonials.length > 0 && (
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sectionTitle}>Client Feedback</Text>
+                <View style={{ gap: 10, marginTop: 12 }}>
+                  {testimonials.slice(0, 2).map((t: Record<string, unknown>, idx) => (
+                    <View key={String(t.id || idx)} style={styles.reviewCard}>
+                      <View style={{ flexDirection: "row", gap: 3, marginBottom: 6 }}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star key={n} color={colors.amber} fill={colors.amber} size={13} />
+                        ))}
+                      </View>
+                      <Text style={styles.reviewText}>&ldquo;{String(t.quote || t.text || "")}&rdquo;</Text>
+                      <Text style={styles.reviewAuthor}>
+                        {String(t.name || "")} — {String(t.company || t.role || "Verified Client")}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Corporate Footer */}
+        <View style={styles.footer}>
+          <View style={[styles.container, { paddingHorizontal: containerPad }]}>
+            <View style={isDesktop ? styles.footerGrid : { gap: 16 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.footerBrand}>Wadhwani LegalPro</Text>
+                <Text style={styles.footerDesc}>
+                  Chartered Accountants, Company Secretaries & Legal Advisors delivering transparent business compliance across India.
+                </Text>
+              </View>
+              <View style={styles.footerLinks}>
+                <TouchableOpacity onPress={() => router.push("/(tabs)/services")}>
+                  <Text style={styles.footerLink}>Services</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => router.push("/consultation")}>
+                  <Text style={styles.footerLink}>Consultations</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => router.push("/knowledge")}>
+                  <Text style={styles.footerLink}>Knowledge Hub</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => router.push(user ? "/(tabs)/orders" : "/(auth)/login")}>
+                  <Text style={styles.footerLink}>{user ? "My Orders" : "Client Login"}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <View style={styles.footerBottom}>
+              <Text style={styles.footerCopy}>© {new Date().getFullYear()} Wadhwani LegalPro. All rights reserved.</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Package color="#94A3B8" size={14} />
+                <Text style={styles.footerCopy}>support@wadhwaniassociates.in</Text>
+              </View>
+            </View>
+          </View>
         </View>
       </ScrollView>
-
-      {/* Floating CTA */}
-      <TouchableOpacity testID="floating-consult" style={styles.fab} onPress={() => router.push("/consult")}>
-        <MessageSquare color="#fff" size={16} />
-        <Text style={styles.fabText}>Talk to Expert</Text>
-      </TouchableOpacity>
     </SafeAreaView>
   );
 }
@@ -343,162 +561,126 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bgMuted },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  container: { paddingBottom: 100, maxWidth: 1080, width: "100%", alignSelf: "center" },
-  header: {
-    paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md,
-    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-  },
-  brandGroup: { flexDirection: "row", alignItems: "center", gap: 12 },
-  logoBox: {
-    width: 42, height: 42, borderRadius: radius.md,
-    backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder,
-    alignItems: "center", justifyContent: "center",
-  },
-  brandTitle: { fontSize: 22, fontWeight: "800", color: colors.text, letterSpacing: -0.5 },
-  brandSub: { fontSize: 12, color: colors.textSecondary, fontWeight: "500" },
-  accountPill: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.accentBorder,
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, ...shadow.sm,
-  },
-  accountPillText: { fontSize: 12, fontWeight: "700", color: colors.accentDark },
-  signinPill: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, ...shadow.sm,
-  },
-  signinPillText: { fontSize: 13, fontWeight: "700", color: colors.primaryFg },
-  hero: {
-    marginHorizontal: spacing.lg, marginVertical: spacing.sm,
-    backgroundColor: colors.primary, borderRadius: radius.xl, padding: spacing.lg,
-    ...shadow.lg,
-  },
-  heroBadge: {
-    alignSelf: "flex-start", backgroundColor: "rgba(16, 185, 129, 0.16)",
-    borderWidth: 1, borderColor: "rgba(16, 185, 129, 0.35)",
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, marginBottom: spacing.sm,
-  },
-  heroBadgeText: { color: "#6EE7B7", fontSize: 10, fontWeight: "800", letterSpacing: 0.7 },
-  heroTitle: { color: "#fff", fontSize: 26, fontWeight: "800", letterSpacing: -0.6, marginTop: 4, lineHeight: 32 },
-  heroSubtitle: { color: "#CBD5E1", fontSize: 14, marginTop: 8, lineHeight: 20, maxWidth: 620 },
-  heroCta: {
-    flexDirection: "row", alignItems: "center", gap: 8, marginTop: spacing.md,
-    backgroundColor: colors.accent, alignSelf: "flex-start",
-    paddingHorizontal: 18, paddingVertical: 11, borderRadius: radius.md,
-  },
-  heroCtaText: { color: "#fff", fontSize: 14, fontWeight: "700" },
-  consultBanner: {
-    flexDirection: "row", alignItems: "center",
-    marginHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.sm, padding: spacing.md,
-    backgroundColor: colors.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
-    gap: spacing.md, ...shadow.sm,
-  },
-  consultIconBox: {
-    width: 44, height: 44, borderRadius: radius.md,
-    backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center",
-  },
-  consultTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
-  consultSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  consultBtn: { backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.md },
-  consultBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  sectionTitle: {
-    fontSize: 19, fontWeight: "800", color: colors.text, letterSpacing: -0.4,
-    marginHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.md,
-  },
-  sectionHead: {
-    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    paddingRight: spacing.lg,
-  },
-  seeAll: { color: colors.accent, fontSize: 13, fontWeight: "700", marginTop: spacing.md },
-  categoryGrid: {
-    flexDirection: "row", flexWrap: "wrap", gap: spacing.md, paddingHorizontal: spacing.lg,
-  },
-  catCard: {
-    flex: 1, minWidth: 150, backgroundColor: colors.bg, borderRadius: radius.lg,
-    borderWidth: 1, borderColor: colors.border, padding: spacing.md, ...shadow.sm,
-  },
-  catIcon: {
-    width: 40, height: 40, borderRadius: radius.md,
-    alignItems: "center", justifyContent: "center", marginBottom: spacing.sm,
-  },
-  catName: { fontSize: 14, fontWeight: "700", color: colors.text },
-  catCount: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  featuredCard: {
-    width: 220, backgroundColor: colors.bg, borderRadius: radius.lg,
-    borderWidth: 1, borderColor: colors.border, padding: spacing.md, ...shadow.sm,
-  },
-  featuredIcon: {
-    width: 40, height: 40, borderRadius: radius.md,
-    alignItems: "center", justifyContent: "center", marginBottom: spacing.sm,
-  },
-  featuredCategory: { fontSize: 10, color: colors.accent, fontWeight: "800", letterSpacing: 0.6 },
-  featuredName: { fontSize: 15, fontWeight: "700", color: colors.text, marginTop: 4, minHeight: 40 },
-  priceRow: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: spacing.sm },
-  price: { fontSize: 18, fontWeight: "800", color: colors.text },
-  priceStrike: { fontSize: 12, color: colors.textTertiary, textDecorationLine: "line-through" },
-  popularCard: {
-    flexDirection: "row", alignItems: "center", gap: spacing.md,
-    padding: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
-    backgroundColor: colors.bg, ...shadow.sm,
-  },
-  popularIcon: {
-    width: 44, height: 44, borderRadius: radius.md,
-    backgroundColor: colors.bgSubtle, alignItems: "center", justifyContent: "center",
-  },
-  popularCategory: { fontSize: 11, color: colors.textSecondary, fontWeight: "600" },
-  popularName: { fontSize: 15, fontWeight: "700", color: colors.text, marginTop: 2 },
-  popularDesc: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  popularPrice: { fontSize: 15, fontWeight: "800", color: colors.text, marginBottom: 4 },
-  pkgCard: {
-    width: 240, padding: spacing.md, backgroundColor: colors.bg,
-    borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, ...shadow.sm,
-  },
-  pkgHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
-  pkgIconBox: { width: 34, height: 34, borderRadius: radius.sm, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" },
-  pkgName: { fontSize: 16, fontWeight: "800", color: colors.text },
-  pkgTagline: { fontSize: 12, color: colors.textSecondary, marginTop: 4, minHeight: 32 },
-  pkgPrices: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: spacing.sm },
-  pkgPrice: { fontSize: 18, fontWeight: "800", color: colors.text },
-  pkgStrike: { fontSize: 12, color: colors.textTertiary, textDecorationLine: "line-through" },
-  pkgSave: { backgroundColor: colors.accentSoft, paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.sm },
-  pkgSaveText: { color: colors.accentDark, fontSize: 10, fontWeight: "800", letterSpacing: 0.4 },
-  testCard: {
-    width: 270, padding: spacing.md, backgroundColor: colors.bg,
-    borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, ...shadow.sm,
-  },
-  starsRow: { flexDirection: "row", gap: 3 },
-  testText: { fontSize: 13, color: colors.text, marginTop: 8, lineHeight: 19 },
-  testName: { fontSize: 12, fontWeight: "700", color: colors.textSecondary, marginTop: 10 },
-  testService: { backgroundColor: colors.bgSubtle, alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.sm, marginTop: 6 },
-  testServiceText: { fontSize: 10, fontWeight: "700", color: colors.textSecondary },
-  artCard: {
-    flexDirection: "row", alignItems: "center", padding: spacing.md,
-    backgroundColor: colors.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, ...shadow.sm,
-  },
-  artCat: { fontSize: 10, fontWeight: "800", color: colors.accent, letterSpacing: 0.5 },
-  artTitle: { fontSize: 14, fontWeight: "700", color: colors.text, marginTop: 2 },
-  artMin: { fontSize: 11, color: colors.textTertiary, marginTop: 4 },
-  trustBlock: {
-    marginHorizontal: spacing.lg, marginTop: spacing.xl,
-    backgroundColor: colors.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
-    padding: spacing.lg, ...shadow.sm,
-  },
-  trustTitle: { fontSize: 14, fontWeight: "700", color: colors.text, textAlign: "center" },
-  trustRow: { flexDirection: "row", justifyContent: "space-around", marginTop: spacing.md },
-  trustStat: { alignItems: "center" },
-  trustStatNum: { fontSize: 20, fontWeight: "800", color: colors.text },
-  trustStatLabel: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
-  partnerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: spacing.md },
-  partnerChip: {
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.sm,
-    backgroundColor: colors.bgSubtle, borderWidth: 1, borderColor: colors.border,
-  },
-  partnerText: { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
-  fab: {
-    position: "absolute", right: spacing.lg, bottom: spacing.lg,
-    flexDirection: "row", alignItems: "center", gap: 8,
-    backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 12,
-    borderRadius: radius.pill, ...shadow.lg,
-  },
-  fabText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  container: { width: "100%", maxWidth: 1240, alignSelf: "center" },
+  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+
+  topBar: { backgroundColor: colors.navy, paddingVertical: 8 },
+  topBarInner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  topBarText: { color: "#E2E8F0", fontSize: 12, fontWeight: "500", flex: 1 },
+  topBarRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  topBarPhone: { color: "#FFFFFF", fontSize: 12, fontWeight: "600" },
+  topBarDivider: { color: "#475569", fontSize: 12 },
+  topBarLink: { color: "#93C5FD", fontSize: 12, fontWeight: "700" },
+
+  navbar: { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.border },
+  navInner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14, gap: 16 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  logoBadge: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.navy, alignItems: "center", justifyContent: "center" },
+  brandName: { fontSize: 17, fontWeight: "800", color: colors.navy, letterSpacing: -0.3 },
+  brandSub: { fontSize: 11, color: colors.textSecondary, fontWeight: "500" },
+  navLinks: { flexDirection: "row", alignItems: "center", gap: 22 },
+  navLink: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
+  navLinkActive: { color: colors.primary, fontWeight: "700" },
+  navActions: { flexDirection: "row", alignItems: "center", gap: 10 },
+  bellBtn: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.bgMuted, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", position: "relative" },
+  badge: { position: "absolute", top: -4, right: -4, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: colors.error, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
+  userPill: { backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: "#BFDBFE", paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
+  userPillText: { color: colors.navy, fontSize: 13, fontWeight: "700" },
+  outlineSmBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.bg },
+  outlineSmBtnText: { color: colors.navy, fontSize: 13, fontWeight: "700" },
+  primarySmBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.sm, backgroundColor: colors.primary },
+  primarySmBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+
+  heroBand: { backgroundColor: colors.navy, paddingVertical: 40 },
+  heroGrid: { flexDirection: "row", alignItems: "center", gap: 36 },
+  heroStack: { gap: 24 },
+  heroPill: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "rgba(37, 99, 235, 0.22)", borderWidth: 1, borderColor: "rgba(96, 165, 250, 0.35)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, marginBottom: 14 },
+  heroPillText: { color: "#BFDBFE", fontSize: 12, fontWeight: "700" },
+  heroTitle: { fontSize: 28, lineHeight: 36, fontWeight: "800", color: "#FFFFFF", letterSpacing: -0.5 },
+  heroDesc: { fontSize: 15, lineHeight: 23, color: "#CBD5E1", marginTop: 12, maxWidth: 600 },
+  heroCtaRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 22 },
+  heroPrimaryBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 13, borderRadius: radius.sm },
+  heroPrimaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  heroSecondaryBtn: { paddingHorizontal: 18, paddingVertical: 13, borderRadius: radius.sm, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", backgroundColor: "rgba(255,255,255,0.06)" },
+  heroSecondaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
+
+  heroCard: { backgroundColor: "#FFFFFF", borderRadius: radius.lg, padding: 22, ...shadow.lg },
+  heroCardEyebrow: { fontSize: 11, fontWeight: "800", color: colors.primary, letterSpacing: 0.8 },
+  heroCardTitle: { fontSize: 19, fontWeight: "800", color: colors.navy, marginTop: 4 },
+  heroCardList: { gap: 12, marginTop: 16 },
+  heroCardItem: { flexDirection: "row", alignItems: "center", gap: 10 },
+  heroCardItemText: { fontSize: 13, color: colors.text, fontWeight: "600", flex: 1 },
+  heroCardBtn: { marginTop: 18, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: "#BFDBFE", borderRadius: radius.sm, paddingVertical: 11 },
+  heroCardBtnText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
+
+  trackerBanner: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: 20, borderWidth: 1, borderColor: colors.border, ...shadow.sm },
+  trackerEyebrow: { fontSize: 11, fontWeight: "800", color: colors.accent, letterSpacing: 0.8 },
+  trackerHeading: { fontSize: 18, fontWeight: "800", color: colors.navy, marginTop: 2 },
+  orderStripGrid: { gap: 12, marginTop: 14 },
+  orderMiniCard: { backgroundColor: colors.bgMuted, borderRadius: radius.md, padding: 14, borderWidth: 1, borderColor: colors.border, gap: 6 },
+  orderMiniNum: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
+  statusChip: { backgroundColor: colors.brandSoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
+  statusChipText: { color: colors.primary, fontSize: 11, fontWeight: "700" },
+  orderMiniName: { fontSize: 15, fontWeight: "700", color: colors.navy },
+  orderMiniPrice: { fontSize: 14, fontWeight: "800", color: colors.text },
+  orderMiniLink: { fontSize: 12, fontWeight: "700", color: colors.primary },
+  emptyTrackerText: { fontSize: 13, color: colors.textSecondary, marginTop: 8 },
+
+  catalogHeader: { gap: 14 },
+  sectionEyebrow: { fontSize: 11, fontWeight: "800", color: colors.primary, letterSpacing: 0.9 },
+  sectionTitle: { fontSize: 22, fontWeight: "800", color: colors.navy, marginTop: 2, letterSpacing: -0.3 },
+  sectionSub: { fontSize: 14, color: colors.textSecondary, marginTop: 4 },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: 12, height: 44 },
+  searchInput: { flex: 1, fontSize: 14, color: colors.text },
+  catRow: { gap: 8, paddingVertical: 16 },
+  catChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
+  catChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  catChipText: { fontSize: 13, fontWeight: "600", color: colors.textSecondary },
+  catChipTextActive: { color: "#FFFFFF" },
+
+  catalogGrid: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  serviceCard: { backgroundColor: colors.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: "hidden", ...shadow.sm },
+  serviceImg: { width: "100%", height: 148, backgroundColor: colors.bgSubtle },
+  serviceImgPlaceholder: { width: "100%", height: 110, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
+  serviceBody: { padding: 16, gap: 8, flex: 1, justifyContent: "space-between" },
+  serviceCat: { fontSize: 11, fontWeight: "800", color: colors.primary, textTransform: "uppercase" },
+  timeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  timeText: { fontSize: 11, color: colors.textSecondary, fontWeight: "600" },
+  serviceName: { fontSize: 16, fontWeight: "800", color: colors.navy },
+  serviceDesc: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
+  serviceFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 12, marginTop: 4, borderTopWidth: 1, borderTopColor: colors.bgSubtle },
+  priceLabel: { fontSize: 10, color: colors.textTertiary, fontWeight: "700", textTransform: "uppercase" },
+  price: { fontSize: 18, fontWeight: "800", color: colors.navy },
+  origPrice: { fontSize: 12, color: colors.textTertiary, textDecorationLine: "line-through" },
+  detailsBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.borderStrong },
+  detailsBtnText: { fontSize: 12, fontWeight: "700", color: colors.navy },
+  bookBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.primary, paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.sm },
+  bookBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+
+  bundleCard: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: 18, borderWidth: 1, borderColor: colors.border, gap: 10, ...shadow.sm },
+  bundleTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  bundleName: { fontSize: 16, fontWeight: "800", color: colors.navy, flex: 1 },
+  saveBadge: { backgroundColor: colors.accentSoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
+  saveBadgeText: { fontSize: 10, fontWeight: "800", color: colors.accentDark },
+  bundleDesc: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
+  bundlePrice: { fontSize: 18, fontWeight: "800", color: colors.navy },
+
+  twoColRow: { flexDirection: "row", gap: 24 },
+  guideCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.bg, padding: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
+  guideTitle: { fontSize: 14, fontWeight: "700", color: colors.navy },
+  guideMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  reviewCard: { backgroundColor: colors.bg, padding: 16, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
+  reviewText: { fontSize: 13, color: colors.text, lineHeight: 20, fontStyle: "italic" },
+  reviewAuthor: { fontSize: 12, fontWeight: "700", color: colors.navy, marginTop: 8 },
+
+  linkText: { fontSize: 13, fontWeight: "700", color: colors.primary },
+  footer: { backgroundColor: colors.navy, marginTop: spacing.xxl, paddingVertical: 36 },
+  footerGrid: { flexDirection: "row", justifyContent: "space-between", gap: 32 },
+  footerBrand: { fontSize: 18, fontWeight: "800", color: "#FFFFFF" },
+  footerDesc: { fontSize: 13, color: "#CBD5E1", marginTop: 8, maxWidth: 420, lineHeight: 20 },
+  footerLinks: { flexDirection: "row", flexWrap: "wrap", gap: 20, alignItems: "center" },
+  footerLink: { fontSize: 13, fontWeight: "600", color: "#E2E8F0" },
+  footerBottom: { marginTop: 24, paddingTop: 18, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.12)", flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 12 },
+  footerCopy: { fontSize: 12, color: "#94A3B8" },
 });

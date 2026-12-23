@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Link, useRouter } from "expo-router";
 import { ShieldCheck, Mail, Lock, ArrowRight, Eye, EyeOff } from "lucide-react-native";
-import { useAuth } from "../../src/auth";
+import { useAuth, isStaffRole } from "../../src/auth";
 import { toErrorMessage } from "../../src/errors";
 import { colors, spacing, radius, shadow } from "../../src/theme";
 
@@ -24,8 +24,7 @@ export default function LoginScreen() {
   const [info, setInfo] = useState("");
 
   const routeAfterAuth = (role: string) => {
-    const isAdmin = role === "admin" || role === "super_admin";
-    router.replace(isAdmin ? "/admin" : "/(tabs)/home");
+    router.replace(isStaffRole(role) ? "/admin" : "/(tabs)/home");
   };
 
   const onEmailLogin = async () => {

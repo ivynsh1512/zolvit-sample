@@ -187,4 +187,13 @@ export const api = {
 
   // Analytics
   adminAnalytics: () => request<Record<string, unknown>>("/admin/analytics"),
+
+  // Client Account & Staff RBAC (admin)
+  adminUpdateUserStatus: (id: string, disabled: boolean) =>
+    request<User>(`/admin/users/${id}/status`, { method: "PATCH", body: { disabled } }),
+  adminStaff: () => request<User[]>("/admin/staff"),
+  adminCreateStaff: (body: { email: string; name: string; role: string; permissions: string[] }) =>
+    request<User>("/admin/staff", { method: "POST", body }),
+  adminUpdateStaff: (id: string, body: { role?: string; permissions?: string[]; disabled?: boolean }) =>
+    request<User>(`/admin/staff/${id}`, { method: "PATCH", body }),
 };

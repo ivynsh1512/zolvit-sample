@@ -89,6 +89,12 @@ function formatOrderRow(r: Record<string, unknown>) {
 }
 
 function formatUserOut(u: UserRow) {
+  let permissions: string[] = [];
+  try {
+    permissions = JSON.parse(String(u.permissions_json || "[]"));
+  } catch {
+    permissions = [];
+  }
   return {
     id: u.id,
     firebase_uid: u.firebase_uid,
@@ -96,10 +102,30 @@ function formatUserOut(u: UserRow) {
     email: u.email,
     phone: u.phone || "",
     role: u.role,
+    permissions,
+    disabled: Boolean(u.disabled),
     email_verified: Boolean(u.email_verified),
     referral_code: u.referral_code,
     wallet_balance: u.wallet_balance || 0,
+    created_at: u.created_at,
   };
+}
+
+const STAFF_ROLES = new Set(["admin", "super_admin", "manager", "staff", "expert", "support"]);
+
+function isStaffRole(role: string): boolean {
+  return STAFF_ROLES.has(role);
+}
+
+function hasPermission(user: UserRow, perm: string): boolean {
+  if (user.role === "admin" || user.role === "super_admin") return true;
+  if (!isStaffRole(user.role)) return false;
+  try {
+    const perms = JSON.parse(String(user.permissions_json || "[]")) as string[];
+    return perms.includes(perm);
+  } catch {
+    return false;
+  }
 }
 
 async function authenticate(request: Request, env: Env): Promise<{ user: UserRow; claims: FirebaseClaims }> {
@@ -133,9 +159,12 @@ async function authenticate(request: Request, env: Env): Promise<{ user: UserRow
   return { user, claims };
 }
 
-function requireAdmin(user: UserRow): void {
-  if (user.role !== "admin" && user.role !== "super_admin") {
-    throw new HttpError(403, "Admin access required");
+function requireAdmin(user: UserRow, perm?: string): void {
+  if (!isStaffRole(user.role)) {
+    throw new HttpError(403, "Admin or staff access required");
+  }
+  if (perm && !hasPermission(user, perm)) {
+    throw new HttpError(403, `Missing required permission: ${perm}`);
   }
 }
 
@@ -205,6 +234,18 @@ export default {
         let existing = await env.DB.prepare("SELECT * FROM users WHERE firebase_uid = ?")
           .bind(claims.sub)
           .first<UserRow>();
+        if (!existing) {
+          // Link pre-provisioned staff/admin account by email
+          const byEmail = await env.DB.prepare("SELECT * FROM users WHERE lower(email) = ?")
+            .bind(email)
+            .first<UserRow>();
+          if (byEmail && !byEmail.firebase_uid) {
+            await env.DB.prepare("UPDATE users SET firebase_uid = ?, email_verified = ?, updated_at = ? WHERE id = ?")
+              .bind(claims.sub, claims.email_verified ? 1 : 0, new Date().toISOString(), byEmail.id)
+              .run();
+            existing = { ...byEmail, firebase_uid: claims.sub, email_verified: claims.email_verified ? 1 : 0 };
+          }
+        }
         if (existing) {
           if (existing.account_status === "deleted" || existing.disabled) {
             throw new HttpError(403, "Account is disabled or deleted");
@@ -871,27 +912,31 @@ export default {
 
         const adminOrderAssign = path.match(/^\/api\/admin\/orders\/([^/]+)\/assign$/);
         if (adminOrderAssign && method === "PATCH") {
+          requireAdmin(user, "manage_orders");
           const orderId = adminOrderAssign[1];
           const body = await readBody<{ expert_id: string }>(request);
           const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first<Record<string, unknown>>();
           if (!order) throw new HttpError(404, "Order not found");
-          const expert = await env.DB.prepare("SELECT * FROM experts WHERE id = ?").bind(body.expert_id).first<Record<string, unknown>>();
-          if (!expert) throw new HttpError(404, "Expert not found");
+          let assignee = await env.DB.prepare("SELECT id, name, role FROM experts WHERE id = ?").bind(body.expert_id).first<Record<string, unknown>>();
+          if (!assignee) {
+            assignee = await env.DB.prepare("SELECT id, name, role FROM users WHERE id = ? AND role != 'user'").bind(body.expert_id).first<Record<string, unknown>>();
+          }
+          if (!assignee) throw new HttpError(404, "Staff/Expert not found");
           const now = new Date().toISOString();
           await env.DB.prepare(
             "UPDATE orders SET assigned_expert_id = ?, assigned_expert_name = ?, assigned_expert_role = ?, updated_at = ? WHERE id = ?"
           )
-            .bind(expert.id, expert.name, expert.role, now, orderId)
+            .bind(assignee.id, assignee.name, assignee.role, now, orderId)
             .run();
           ctx.waitUntil(
             sendTransactionalEmail(env, {
               templateKey: "expert_assigned",
               toEmail: String(order.user_email),
               recipientName: String(order.user_name),
-              businessEventId: `expert:${orderId}:${expert.id}`,
-              subject: `Expert assigned to Order #${orderId.slice(0, 8).toUpperCase()}`,
-              title: "Dedicated Expert Assigned",
-              lines: [`<strong>${expert.name}</strong> (${expert.role}) has been assigned to your ${order.service_name} order.`],
+              businessEventId: `expert:${orderId}:${assignee.id}`,
+              subject: `Specialist assigned to Order #${orderId.slice(0, 8).toUpperCase()}`,
+              title: "Dedicated Specialist Assigned",
+              lines: [`<strong>${assignee.name}</strong> (${assignee.role}) has been assigned to your ${order.service_name} order.`],
             })
           );
           const updated = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first<Record<string, unknown>>();
@@ -899,10 +944,81 @@ export default {
         }
 
         if (path === "/api/admin/users" && method === "GET") {
+          requireAdmin(user, "manage_users");
           const rows = await env.DB.prepare(
-            "SELECT * FROM users WHERE account_status != 'deleted' ORDER BY created_at DESC LIMIT 100"
+            "SELECT * FROM users WHERE role = 'user' AND account_status != 'deleted' ORDER BY created_at DESC LIMIT 200"
           ).all<UserRow>();
           return json((rows.results || []).map(formatUserOut), 200, request, env, requestId);
+        }
+
+        const adminUserStatus = path.match(/^\/api\/admin\/users\/([^/]+)\/status$/);
+        if (adminUserStatus && method === "PATCH") {
+          requireAdmin(user, "manage_users");
+          const uid = adminUserStatus[1];
+          const body = await readBody<{ disabled: boolean }>(request);
+          await env.DB.prepare("UPDATE users SET disabled = ?, updated_at = ? WHERE id = ?")
+            .bind(body.disabled ? 1 : 0, new Date().toISOString(), uid)
+            .run();
+          const updated = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(uid).first<UserRow>();
+          return json(formatUserOut(updated!), 200, request, env, requestId);
+        }
+
+        if (path === "/api/admin/staff" && method === "GET") {
+          requireAdmin(user, "manage_staff");
+          const rows = await env.DB.prepare(
+            "SELECT * FROM users WHERE role != 'user' AND account_status != 'deleted' ORDER BY created_at DESC LIMIT 100"
+          ).all<UserRow>();
+          return json((rows.results || []).map(formatUserOut), 200, request, env, requestId);
+        }
+
+        if (path === "/api/admin/staff" && method === "POST") {
+          requireAdmin(user, "manage_staff");
+          const body = await readBody<{ email: string; name: string; role: string; permissions?: string[] }>(request);
+          const email = (body.email || "").toLowerCase().trim();
+          if (!email || !body.name?.trim()) throw new HttpError(400, "Name and email are required");
+          const allowedRoles = new Set(["admin", "manager", "staff", "expert", "support"]);
+          const role = allowedRoles.has(body.role) ? body.role : "staff";
+          const perms = JSON.stringify(body.permissions || ["manage_orders"]);
+          const now = new Date().toISOString();
+          const existing = await env.DB.prepare("SELECT * FROM users WHERE lower(email) = ?").bind(email).first<UserRow>();
+          if (existing) {
+            await env.DB.prepare("UPDATE users SET name = ?, role = ?, permissions_json = ?, disabled = 0, updated_at = ? WHERE id = ?")
+              .bind(body.name.trim(), role, perms, now, existing.id)
+              .run();
+            const updated = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(existing.id).first<UserRow>();
+            return json(formatUserOut(updated!), 200, request, env, requestId);
+          }
+          const sid = crypto.randomUUID();
+          await env.DB.prepare(
+            `INSERT INTO users (id, firebase_uid, name, email, phone, role, permissions_json, email_verified, referral_code, wallet_balance, first_paid_order_done, account_status, disabled, created_at, updated_at)
+             VALUES (?, NULL, ?, ?, '', ?, ?, 0, ?, 0, 0, 'active', 0, ?, ?)`
+          )
+            .bind(sid, body.name.trim(), email, role, perms, genReferralCode(body.name), now, now)
+            .run();
+          const created = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(sid).first<UserRow>();
+          return json(formatUserOut(created!), 200, request, env, requestId);
+        }
+
+        const adminStaffPatch = path.match(/^\/api\/admin\/staff\/([^/]+)$/);
+        if (adminStaffPatch && method === "PATCH") {
+          requireAdmin(user, "manage_staff");
+          const sid = adminStaffPatch[1];
+          const body = await readBody<{ role?: string; permissions?: string[]; disabled?: boolean }>(request);
+          const target = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(sid).first<UserRow>();
+          if (!target) throw new HttpError(404, "Staff member not found");
+          await env.DB.prepare(
+            "UPDATE users SET role = ?, permissions_json = ?, disabled = ?, updated_at = ? WHERE id = ?"
+          )
+            .bind(
+              body.role || target.role,
+              body.permissions ? JSON.stringify(body.permissions) : (target.permissions_json || "[]"),
+              body.disabled !== undefined ? (body.disabled ? 1 : 0) : target.disabled,
+              new Date().toISOString(),
+              sid
+            )
+            .run();
+          const updated = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(sid).first<UserRow>();
+          return json(formatUserOut(updated!), 200, request, env, requestId);
         }
 
         if (path === "/api/admin/consultations" && method === "GET") {

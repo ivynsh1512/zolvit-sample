@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { View, ActivityIndicator, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
-import { useAuth } from "../src/auth";
+import { useAuth, isStaffRole } from "../src/auth";
 import { colors } from "../src/theme";
 
 export default function Index() {
@@ -12,7 +12,7 @@ export default function Index() {
     if (loading) return;
     if (!user) {
       router.replace("/(tabs)/home");
-    } else if (user.role === "admin" || user.role === "super_admin") {
+    } else if (isStaffRole(user.role)) {
       router.replace("/admin");
     } else {
       router.replace("/(tabs)/home");

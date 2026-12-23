@@ -1,4 +1,4 @@
-export type UserRole = "user" | "customer" | "expert" | "support" | "admin" | "super_admin";
+export type UserRole = "user" | "customer" | "expert" | "support" | "manager" | "staff" | "admin" | "super_admin";
 
 export type User = {
   id: string;
@@ -7,9 +7,12 @@ export type User = {
   email: string;
   phone: string;
   role: UserRole;
+  permissions?: string[];
+  disabled?: boolean;
   email_verified?: boolean;
   referral_code?: string;
   wallet_balance?: number;
+  created_at?: string;
 };
 
 export type AuthResponse = {
