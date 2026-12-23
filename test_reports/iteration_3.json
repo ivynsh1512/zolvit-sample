@@ -1,0 +1,55 @@
+{
+  "summary": "Iteration 3 testing — 31/31 backend pytest tests PASSED (OTP request/verify, Packages/Testimonials/Knowledge, Consultations lead capture + admin CRUD, Experts CRUD + public list + no _id leak, Order-expert assign, Admin Services CRUD, Chat owner+admin+403 for others, Invoice 400-if-pending/200-if-paid/403-other-user, Admin Analytics revenue_7d+top_services+by_category+leads_total). Frontend verified on mobile viewport (390x844): Login has Email & Phone OTP tabs; OTP dev-hint (‘MOCK OTP: 874257’) displays correctly after Send; /consult renders full lead form; /blog (Knowledge Hub) lists all 4 articles; Admin dashboard shows quick links (Experts/Leads/Analytics) and all sub-pages load (experts list, leads with TEST Lead & status pills CONTACTED/CONVERTED/CLOSED, analytics with revenue bar chart + top services + orders-by-category).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/admin/experts", "issue": "Earlier probe runs showed 500s in backend logs (from a previous iteration); confirmed fixed in current build — test_admin_create_expert_no_bson passes and validates no _id leak."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Analytics (/admin/analytics)", "issues": ["Revenue bar chart renders only the latest non-zero day visibly; zero-days show '—' which is fine but could use a subtle baseline bar for clarity. Non-blocking."]}
+    ],
+    "react_native_issues": [
+      {"component": "RN Web styles", "issue": "Repeated console warning: ‘shadow*’ style props are deprecated — use ‘boxShadow’ (third-party/lib level, non-blocking)."},
+      {"component": "expo-notifications (web)", "issue": "‘Listening to push token changes is not yet fully supported on web’ — expected on web preview, non-blocking."},
+      {"component": "Metro bundle", "issue": "One-off ‘Error: Premature close’ during initial bundling; site recovers on retry. Non-blocking."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration3.py",
+    "/app/test_reports/pytest/it3_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Main agent: self-verify the regular-user /home screen visually (FREE consultation banner, Packages strip — Startup Combo/Freelancer Kit/Brand Protection Pro, Testimonials carousel, Knowledge Hub preview, floating ‘Talk to expert’ CTA). I couldn't capture it programmatically because the signup form’s first visible Full-name input collided with a hidden login-email-input in the DOM tree (Playwright .first grabbed the hidden one) — loop-prevention stop after the third selector attempt.",
+    "(Optional) Expo package-version warnings persist: @react-native-async-storage/async-storage@3.0.2 vs expected 2.2.0 and expo-linear-gradient@55.0.13 vs ~15.0.8. App still works.",
+    "(Optional) /admin home currently sets a plain ‘admin’ route after login; consider testID on the three quick-link cards (Experts/Leads/Analytics) for future E2E reliability."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now ~1060 lines — well past the 700-line split threshold. Strongly recommend splitting into routers/ (auth.py, auth_otp.py, orders.py, payments.py, admin_orders.py, admin_experts.py, admin_services.py, consultations.py, chat.py, invoice.py, analytics.py, content.py) before iteration 4.",
+    "All new endpoints correctly project out `_id` (experts/consultations/chat/invoice/analytics) — no BSON leak observed in any response.",
+    "OTP mock: OTPs stored in `db.otps` with upsert on phone and 10-min expiry; auto-creates user with synthetic email `{phone}@phone.taxlegal.in` and random bcrypt hash — clean, safe.",
+    "Chat & Invoice 403-gating implemented correctly (owner OR admin). Invoice additionally 400s if payment_status != paid.",
+    "Analytics revenue_7d iterates with `async for` instead of a $group aggregation over a date range — correct but O(N) per day; fine at current volume, consider switching to $match+$group+$bucket for scale.",
+    "Admin Services CRUD is API-only (as noted in review request) — no admin UI for services. Not a bug.",
+    "Order-assign endpoint writes assigned_expert_{id,name,role} and pushes/emails buyer — good UX.",
+    "CORS still `allow_origins=['*']` with `allow_credentials=True` — tolerated for MVP Bearer-token auth but insecure combo for future cookie auth.",
+    "JWT uses HS256 + 7-day expiry; token includes role — consistent."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration3.py (new, 31 tests)",
+    "/app/test_reports/iteration_3.json (new)",
+    "/app/test_reports/pytest/it3_results.xml (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (31/31 passed in 8.94s)",
+    "frontend": "~85% of iteration-3 flows verified (OTP UI + dev hint, Consult form, Blog, Admin dashboard & three sub-pages). Regular-user /home content not visually confirmed due to selector collision — main agent to self-verify."
+  },
+  "seed_data_creation": "Tests created: ~2 throwaway users (test_it3_*, test_it3b_*), 2 OTP-auto users (new phones), 1 TEST Lead consultation (now status=contacted), 2 TEST experts (deleted), 1 TEST Assign Expert (deleted), 1 test-svc-* service (deleted), a handful of msme/gst orders (some paid, some pending). All test data prefixed with ‘TEST’/‘test_’ for easy cleanup.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "BASE URL env key is EXPO_PUBLIC_BACKEND_URL (https://tax-reg-hub.preview.emergentagent.com). Admin = admin@taxlegal.in / admin123, referral code ADMIN001. OTP login endpoint returns `otp_dev` in response for frontend to display. All iteration-3 endpoints: /api/auth/otp/{request,verify}, /api/packages, /api/testimonials, /api/knowledge, /api/knowledge/{id}, /api/consultations (no auth), /api/admin/consultations + PATCH, /api/experts (public), /api/admin/experts (POST/GET/PATCH/DELETE), /api/admin/orders/{id}/assign, /api/admin/services (POST/PATCH/DELETE), /api/orders/{id}/messages (GET/POST), /api/orders/{id}/invoice, /api/admin/analytics. Chat + Invoice enforce owner-OR-admin access. Invoice requires payment_status==paid else 400. Analytics returns revenue_7d (7 items), top_services, by_category, leads_total/leads_new. Frontend tab in /login has data-testid=login-email-input for email and Phone OTP tab switches to OTP view with ‘MOCK OTP: XXXXXX’ chip. Admin login redirects to /admin; regular users go to /home where FREE consultation banner, Packages strip, Testimonials & Knowledge Hub, and Floating ‘Talk to expert’ CTA should render.",
+  "rca_of_issue": "No blocking issues. Historical 500s on POST /api/admin/experts visible in backend logs were from an earlier run and no longer reproduce — current build returns 200 with clean JSON and no _id. The only gap in frontend verification is the logged-in regular-user /home — to be verified manually by main agent via email-signup or existing credentials."
+}

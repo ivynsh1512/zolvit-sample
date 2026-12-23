@@ -1,0 +1,87 @@
+{
+  "theme": "Light",
+  "archetype": "4 (Swiss & High-Contrast) - Modified for Indian Fintech (Cred/Groww aesthetic)",
+  "typography": {
+    "heading_font": "Outfit",
+    "body_font": "Manrope",
+    "scale": {
+      "h1": "text-4xl tracking-tight font-bold",
+      "h2": "text-3xl tracking-tight font-semibold",
+      "h3": "text-xl tracking-tight font-medium",
+      "body": "text-base font-normal",
+      "small": "text-sm font-medium uppercase tracking-wider"
+    },
+    "guidelines": "Do NOT use Inter for headings. Use Outfit for a bold, structural, high-trust fintech look. Ensure tight letter spacing on all headings. Ensure body text has adequate line height."
+  },
+  "colors": {
+    "primary": {
+      "base": "#09090B",
+      "foreground": "#FFFFFF"
+    },
+    "accent": {
+      "base": "#10B981",
+      "foreground": "#FFFFFF",
+      "description": "Emerald Green for money, success, and primary CTAs where trust/growth is emphasized (like Razorpay payments or Confirm Booking)."
+    },
+    "background": {
+      "default": "#FFFFFF",
+      "muted": "#F4F4F5"
+    },
+    "surface": {
+      "card": "#FFFFFF",
+      "border": "#E4E4E7"
+    },
+    "text": {
+      "primary": "#09090B",
+      "secondary": "#71717A",
+      "success": "#059669",
+      "warning": "#D97706",
+      "error": "#DC2626"
+    }
+  },
+  "layout_and_spacing": {
+    "philosophy": "Mobile-first, bold, bento-grid inspiration. High contrast, stripping away gradients and heavy shadows for transparency and trust.",
+    "cards": "Flat design. Avoid heavy drop shadows. Use 1px solid borders (#E4E4E7) with rounded-2xl (16px) corners for primary cards. Nested elements should have smaller radii.",
+    "grid": "Bento style for service catalogs. Use multi-column layouts (e.g., 2 columns for service cards on mobile) with generous gap (gap-4).",
+    "safe_area": "Ensure SafeAreaView is used properly in React Native for all top/bottom elements to avoid notches."
+  },
+  "components": {
+    "buttons": "Large, touch-friendly (min-h-[56px] or h-14). Use primary base (#09090B) for standard actions, Accent (#10B981) for 'Pay/Book' actions. Full-width on mobile.",
+    "inputs": "High contrast. 1px border (#E4E4E7), floating labels or bold standard labels. Active focus state must have a 2px ring (#10B981).",
+    "bottom_sheet": "Use for service details, document uploads, and filters instead of full-page navigation to maintain context (thumb-zone priority).",
+    "status_timeline": "Vertical timeline with clear active/inactive states using the accent color for completed steps. Use bold typography for status labels."
+  },
+  "icons": {
+    "library": "lucide-react-native",
+    "guidelines": "Use stroke-width 2. Keep icons consistent. Use 'ShieldCheck' for trust badges, 'FileText' for documents, 'Briefcase' for business."
+  },
+  "image_urls": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1770522297890-da71a8ba0084?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzN8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjBhYnN0cmFjdCUyMGJsdWUlMjBncmVlbiUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzc3MDY0Nzg2fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Abstract diagonal teal lines. Use as a background pattern for the top header or user profile section with heavy opacity/overlay."
+    },
+    "financial_growth": {
+      "url": "https://images.pexels.com/photos/12920750/pexels-photo-12920750.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Coins with upward arrow. Use for the 'Tax Filing & GST' category card or featured service banner."
+    },
+    "tax_documents": {
+      "url": "https://images.pexels.com/photos/7821927/pexels-photo-7821927.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Tax documents. Use for the 'Company Registration / Legal' category card or document upload placeholder."
+    },
+    "business_professional": {
+      "url": "https://images.unsplash.com/photo-1770627000564-3feb36aecbcd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzF8MHwxfHNlYXJjaHwxfHxpbmRpYW4lMjBidXNpbmVzcyUyMG93bmVyJTIwcG9ydHJhaXQlMjBtb2Rlcm58ZW58MHx8fHwxNzc3MDY0NzY4fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Business owner portrait. Use for testimonial or 'Talk to an Expert' section."
+    }
+  },
+  "instructions_to_main_agent": [
+    "CRITICAL: This is a React Native Expo application using .js files. Ensure you are using React Native components (View, Text, TouchableOpacity, ScrollView, SafeAreaView, FlatList) rather than HTML tags (div, span).",
+    "Avoid standard React web UI libraries (like shadcn/ui HTML components) since they do not work in React Native. Use React Native NativeWind (Tailwind for React Native) or standard StyleSheet mapped to the provided design guidelines.",
+    "Authentication screens (Login/Signup) must be hyper-minimalist. White background, bold black typography, and primary CTA. Support email/password.",
+    "The 'Book/Order Flow' and 'Document Upload' should utilize a step-by-step wizard to avoid overwhelming the user.",
+    "Implement 'Order Tracking' with a vertical status timeline component. Visual hierarchy is critical here: use green for completed, grey for pending.",
+    "The Admin Dashboard must be built to manage orders (list, filter by status, update status, view customer details, revenue stats). This can be integrated as an 'Admin Mode' tab or screen set.",
+    "All interactive and key informational elements MUST include a `testID` attribute (React Native equivalent of data-testid) formatted in kebab-case (e.g., testID='login-submit-button').",
+    "Use ₹ (Rupee) symbol for all currency representations. Integrate Razorpay or a placeholder for the Razorpay checkout flow.",
+    "For icons, use lucide-react-native."
+  ]
+}

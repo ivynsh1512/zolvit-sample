@@ -1,0 +1,9 @@
+# Zolvit Implementation Report
+
+## Summary of Changes
+1. **Backend Modularization:** Refactored monolithic `backend/server.py` into `config.py`, `database.py`, `schemas.py`, `middleware.py`, `auth/firebase_auth.py`, `services/` (`razorpay_service.py`, `email_service.py`, `email_templates.py`, `storage_r2.py`, `cache_service.py`, `notifications_service.py`), and `routers/` (`auth.py`, `users.py`, `services.py`, `orders.py`, `payments.py`, `documents.py`, `notifications.py`, `webhooks.py`, `admin.py`, `public.py`, `health.py`).
+2. **Firebase Authentication & RBAC:** Replaced HS256 JWT + mock OTP with Firebase Admin SDK verification (`wadhwani-assosiates`), server-side RBAC (`user`, `customer`, `expert`, `support`, `admin`, `super_admin`), one-time admin bootstrap, and Firebase token revocation/disablement on account deletion.
+3. **Razorpay & Financial Integrity:** Removed `mock_sig_*` and `order_MOCK_*` fallbacks; implemented HMAC-SHA256 verification, raw-body webhook verification (`/api/webhooks/razorpay`), atomic order paid transitions, atomic wallet debit, and atomic first-paid-order referral rewards.
+4. **Resend Email Automation:** Built 25 personalized HTML/plain-text templates (`extract_first_name`), durable `email_jobs` queue with idempotency keys and exponential backoff retries, and Svix webhook tracking (`/api/webhooks/resend`).
+5. **Cloudflare Worker & R2:** Created `cloudflare/worker/` (`zolvit-api-gateway`) and `backend/services/storage_r2.py` with magic-byte validation and 300s presigned URLs.
+6. **Frontend Firebase Migration:** Added `frontend/src/firebase/`, updated `api.ts` to attach fresh Firebase ID tokens with 401 refresh retry, removed Phone OTP tab and hardcoded admin demo credentials from `login.tsx`, added password reset flow, and cleaned up `invoice/[orderId].tsx` and `delete-account.tsx`.

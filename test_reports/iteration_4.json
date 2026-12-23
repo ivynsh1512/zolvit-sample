@@ -1,0 +1,53 @@
+{
+  "summary": "Iteration 4 — Real-provider swap (Razorpay + Resend) and Admin Services UI verified end-to-end. 12/12 backend pytest tests PASSED (Real Razorpay create-order returns live=true with order_* prefix and razorpay_key_id='rzp_test_STvJOaLDzS711d'; invalid-signature verify correctly returns 400 via rzp_client.utility.verify_payment_signature; checkout-token requires auth and returns JWT; hosted /api/payments/checkout/{id}?t=<jwt> renders HTML containing checkout.razorpay.com script and real key id; bad token → 401; admin services POST/PATCH/DELETE work, duplicate slug 400, non-admin 403, catalog has 15 services). Resend email behavior is correct per Resend test-mode: db.email_logs shows provider='mock' with the verified-domain error message for non-owner recipients (expected; not a bug). Frontend (mobile 390x844): /admin/services shows '15 services · Tap to edit'; '+' button opens form modal; created/edited/deleted services via UI and verified card count reverts. /checkout/[orderId] now shows 'TEST KEY · LIVE' badge (no more 'MOCK MODE'). The hosted checkout URL was opened in the same page and the REAL Razorpay payment modal rendered with Punjab National Bank/IDBI/Canara Netbanking + Cards/Netbanking/Wallet/Pay Later options — proves rzp_client is non-null and live Razorpay JS is integrated. No actual payment attempted.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "Resend send", "issue": "All registration emails fall back to provider='mock' because the Resend account is in test mode (only sends to wadhvani.vikram@gmail.com). This is EXPECTED Resend behavior per the review-request note. No code change needed; just verify domain at resend.com/domains and switch RESEND_FROM when going live."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "RN Web (third-party)", "issue": "Persistent 'shadow*' deprecation warning and 'props.pointerEvents is deprecated' — library-level, non-blocking."},
+      {"component": "Razorpay iframe", "issue": "Console shows benign 'Refused to get unsafe header x-rtb-fingerprint-id', accelerometer permissions warnings, and Mixed-Content warnings from Razorpay's own iframe — these come from Razorpay's hosted checkout, not our app."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration4.py",
+    "/app/test_reports/pytest/it4_results.xml"
+  ],
+  "action_items": [
+    "(Optional, low-pri) Add testID='login-submit' to the Sign In button in /app/frontend/app/login.tsx — Playwright had to fall back to get_by_text('Sign In'). Not blocking, but improves test stability.",
+    "(Optional, low-pri) Consider adding a small debug GET /api/admin/email-logs endpoint (admin-only, last N rows) so testing agents and ops can audit Resend/mock provider rows without opening Mongo directly.",
+    "(Optional, deferred) Once a custom domain is verified at resend.com, swap RESEND_FROM to 'TaxLegal Pro <no-reply@yourdomain.in>' to make real emails land outside the verified-owner test inbox.",
+    "(Deferred from it3) Split /app/backend/server.py (now ~1310 lines) into routers/ — well past the 700-line threshold."
+  ],
+  "critical_code_review_comments": [
+    "rzp_client init in server.py correctly guards on RZP_KEY_ID/RZP_KEY_SECRET and leaves the variable as None if missing — downstream paths fall back cleanly. Confirmed live=true in /api/payments/create-order response.",
+    "/api/payments/verify properly distinguishes mock_sig_* vs real signatures and calls rzp_client.utility.verify_payment_signature() with razorpay_order_id+payment_id+signature — invalid sig rejected with 400 as required.",
+    "Hosted-checkout JWT (kind='pay', oid, uid, 24h exp) is correctly issued by /payments/checkout-token (auth required) and validated by /payments/checkout/{order_id}?t=… (no auth). Server creates the Razorpay order on-the-fly inside the page handler if missing — good resilience.",
+    "Hosted HTML embeds the real rzp_test_STvJOaLDzS711d key_id and the actual Razorpay order_xxx id; verified visually that the Razorpay payment modal renders with PNB/IDBI/Canara and Cards/Netbanking/Wallet/Pay Later options.",
+    "send_email() correctly tries Resend first and only logs to db.email_logs with provider='mock' + the Resend error message on failure. Both 'resend' and 'mock' rows are written with provider, to, subject, body, error fields — clean separation.",
+    "/admin/services screen uses testID on every interactive element (add-service, svc-slug/name/short/desc/price/original/timeline/incl/docs/icon, svc-save, edit-{slug}, del-{slug}) — excellent E2E coverage.",
+    "Delete confirmation uses Alert.alert which doesn't open a clickable RN-web dialog — testing via API instead is fine; consider adding a custom confirm modal for full UI testability.",
+    "MongoDB _id is consistently projected out in services/orders/users/email_logs reads — no BSON leak observed in any iteration-4 response.",
+    "Catalog still has exactly 15 services after create/edit/delete cycle — seed is idempotent."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration4.py (new, 12 tests)",
+    "/app/test_reports/iteration_4.json (new)",
+    "/app/test_reports/pytest/it4_results.xml (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (12/12 passed in 4.00s)",
+    "frontend": "100% of iteration-4 flows verified: /admin/services list (15), create/edit/delete via UI, /checkout/[orderId] 'TEST KEY · LIVE' badge, hosted Razorpay modal renders with real PSP rails."
+  },
+  "seed_data_creation": "Created throwaway data: 2 users (test_it4_*, chkout_*), 1 test service (e2e-it4-*) — all deleted at end-of-test. Existing seeded services remained at 15.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "EXPO_PUBLIC_BACKEND_URL=https://tax-reg-hub.preview.emergentagent.com. Admin = admin@taxlegal.in / admin123. Razorpay test key = rzp_test_STvJOaLDzS711d (in backend/.env). Resend RESEND_API_KEY is set; test mode only delivers to wadhvani.vikram@gmail.com — all other recipients fall back to provider='mock' in db.email_logs WITH a non-empty 'error' field; this is correct, not a bug. Backend pytest needs EXPO_PUBLIC_BACKEND_URL exported (`export EXPO_PUBLIC_BACKEND_URL=$(grep EXPO_PUBLIC_BACKEND_URL /app/frontend/.env | cut -d= -f2)` then run pytest). Iteration-4 endpoints reused: POST /api/payments/create-order (now real, response has live=true), POST /api/payments/verify (real signature verify; 400 on invalid), GET /api/payments/checkout-token?order_id=<id> (auth, returns {token}), GET /api/payments/checkout/{order_id}?t=<jwt> (no auth, returns HTML). Admin Services UI is at /admin/services (mobile 390x844) — login as admin then navigate; testIDs: admin-services, add-service, svc-{slug,name,short,desc,price,original,timeline,incl,docs,icon}, svc-save, service-{slug}, edit-{slug}, del-{slug}.",
+  "rca_of_issue": "No blocking issues. The only behavioral quirk (Resend → mock fallback for non-owner recipients) is the documented Resend test-mode constraint and matches the review-request expectation: provider='resend' for verified email, provider='mock' otherwise — both valid outcomes."
+}
