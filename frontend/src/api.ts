@@ -12,7 +12,9 @@ import type {
   User,
 } from "./types";
 
-const BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "";
+const BASE_URL =
+  process.env.EXPO_PUBLIC_BACKEND_URL ||
+  "https://zolvit-api.divyansh-shukla.workers.dev";
 const REQUEST_TIMEOUT_MS = 15000;
 
 type JsonBody = Record<string, unknown> | unknown[];

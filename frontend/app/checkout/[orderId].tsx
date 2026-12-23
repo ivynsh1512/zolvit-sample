@@ -13,7 +13,9 @@ import { toErrorMessage } from "../../src/errors";
 import { colors, spacing, radius, formatINR } from "../../src/theme";
 import type { Order, PaymentOrder } from "../../src/types";
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "";
+const BACKEND_URL =
+  process.env.EXPO_PUBLIC_BACKEND_URL ||
+  "https://zolvit-api.divyansh-shukla.workers.dev";
 
 export default function CheckoutScreen() {
   const router = useRouter();
