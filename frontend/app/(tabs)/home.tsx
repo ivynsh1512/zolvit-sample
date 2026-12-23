@@ -68,7 +68,7 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safe} edges={["top"]} testID="home-screen">
       <ScrollView
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
-        contentContainerStyle={{ paddingBottom: spacing.xl }}
+        contentContainerStyle={{ paddingBottom: spacing.xxl, maxWidth: 960, width: "100%", alignSelf: "center" }}
       >
         {/* Header */}
         <View style={styles.header}>
@@ -306,23 +306,24 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1, backgroundColor: colors.bgMuted },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   header: {
-    paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md,
-    flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start",
+    paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md,
+    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
   },
   hi: { fontSize: 13, color: colors.textSecondary, fontWeight: "600" },
   headline: { fontSize: 28, fontWeight: "800", color: colors.text, letterSpacing: -0.8, lineHeight: 34, marginTop: 4 },
   trustBadge: {
-    flexDirection: "row", alignItems: "center", gap: 4,
-    backgroundColor: colors.accentSoft, paddingHorizontal: 10, paddingVertical: 6,
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.accentBorder,
+    paddingHorizontal: 14, paddingVertical: 8,
     borderRadius: radius.pill,
   },
-  trustBadgeText: { fontSize: 11, fontWeight: "700", color: colors.accentDark },
+  trustBadgeText: { fontSize: 12, fontWeight: "700", color: colors.accentDark },
   hero: {
     marginHorizontal: spacing.lg, marginVertical: spacing.md,
-    backgroundColor: colors.primary, borderRadius: radius.lg, padding: spacing.lg,
+    backgroundColor: colors.primary, borderRadius: radius.xl, padding: spacing.lg,
   },
   heroBadge: {
     alignSelf: "flex-start", backgroundColor: colors.accent,
@@ -330,9 +331,13 @@ const styles = StyleSheet.create({
   },
   heroBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
   heroTitle: { color: "#fff", fontSize: 24, fontWeight: "800", letterSpacing: -0.5, marginTop: 4 },
-  heroSubtitle: { color: "#D4D4D8", fontSize: 14, marginTop: 6 },
-  heroCta: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: spacing.md },
-  heroCtaText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  heroSubtitle: { color: "#CBD5E1", fontSize: 14, marginTop: 6 },
+  heroCta: {
+    flexDirection: "row", alignItems: "center", gap: 8, marginTop: spacing.md,
+    backgroundColor: colors.accent, alignSelf: "flex-start",
+    paddingHorizontal: 16, paddingVertical: 10, borderRadius: radius.md,
+  },
+  heroCtaText: { color: "#fff", fontSize: 14, fontWeight: "700" },
   consultBanner: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     marginHorizontal: spacing.lg, marginBottom: spacing.md, padding: spacing.md,

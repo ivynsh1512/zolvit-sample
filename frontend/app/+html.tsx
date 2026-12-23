@@ -12,18 +12,37 @@ export default function Root({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
-        {/*
-          Disable body scrolling on web to make ScrollView components work correctly.
-          If you want to enable scrolling, remove `ScrollViewStyleReset` and
-          set `overflow: auto` on the body style below.
-        */}
+        <title>Zolvit — Smart Tax, GST & Legal Platform</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
         <ScrollViewStyleReset />
         <style
           dangerouslySetInnerHTML={{
             __html: `
+              * {
+                box-sizing: border-box;
+                -webkit-font-smoothing: antialiased;
+                -moz-osx-font-smoothing: grayscale;
+                text-rendering: optimizeLegibility;
+              }
+              body, input, button, textarea, select {
+                font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              }
               body > div:first-child { position: fixed !important; top: 0; left: 0; right: 0; bottom: 0; }
               [role="tablist"] [role="tab"] * { overflow: visible !important; }
               [role="heading"], [role="heading"] * { overflow: visible !important; }
+              input:focus, textarea:focus { outline: none !important; }
+              [role="button"], button, a {
+                transition: opacity 0.16s ease, transform 0.12s ease, background-color 0.16s ease, border-color 0.16s ease;
+                cursor: pointer;
+              }
+              [role="button"]:active, button:active {
+                transform: scale(0.985);
+              }
             `,
           }}
         />
@@ -35,6 +54,7 @@ export default function Root({ children }: PropsWithChildren) {
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
+          backgroundColor: "#F8FAFC",
         }}
       >
         {children}

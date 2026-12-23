@@ -1,26 +1,31 @@
+import { Platform } from "react-native";
+
 export const colors = {
   bg: "#FFFFFF",
-  bgMuted: "#F4F4F5",
-  bgDark: "#09090B",
+  bgMuted: "#F8FAFC",
+  bgSubtle: "#F1F5F9",
+  bgDark: "#0F172A",
   card: "#FFFFFF",
-  border: "#E4E4E7",
-  borderStrong: "#D4D4D8",
-  text: "#09090B",
-  textSecondary: "#71717A",
-  textTertiary: "#A1A1AA",
-  accent: "#10B981",
-  accentDark: "#059669",
-  accentSoft: "#D1FAE5",
-  primary: "#09090B",
+  border: "#E2E8F0",
+  borderStrong: "#CBD5E1",
+  text: "#0F172A",
+  textSecondary: "#475569",
+  textTertiary: "#94A3B8",
+  accent: "#059669",
+  accentBright: "#10B981",
+  accentDark: "#047857",
+  accentSoft: "#ECFDF5",
+  accentBorder: "#A7F3D0",
+  primary: "#0F172A",
   primaryFg: "#FFFFFF",
   success: "#059669",
-  successSoft: "#D1FAE5",
+  successSoft: "#ECFDF5",
   warning: "#D97706",
   warningSoft: "#FEF3C7",
   error: "#DC2626",
-  errorSoft: "#FEE2E2",
+  errorSoft: "#FEF2F2",
   info: "#2563EB",
-  infoSoft: "#DBEAFE",
+  infoSoft: "#EFF6FF",
 };
 
 export const spacing = {
@@ -36,34 +41,50 @@ export const radius = {
   sm: 8,
   md: 12,
   lg: 16,
-  xl: 20,
+  xl: 22,
   pill: 999,
 };
 
 export const shadow = {
-  sm: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  md: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
+  sm: Platform.select({
+    web: { boxShadow: "0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04)" },
+    default: {
+      shadowColor: "#0F172A",
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 3,
+      elevation: 1,
+    },
+  }),
+  md: Platform.select({
+    web: { boxShadow: "0 4px 16px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04)" },
+    default: {
+      shadowColor: "#0F172A",
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.07,
+      shadowRadius: 8,
+      elevation: 3,
+    },
+  }),
+  lg: Platform.select({
+    web: { boxShadow: "0 12px 32px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04)" },
+    default: {
+      shadowColor: "#0F172A",
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.1,
+      shadowRadius: 16,
+      elevation: 5,
+    },
+  }),
 };
 
 export const formatINR = (amount: number) =>
   `₹${amount.toLocaleString("en-IN")}`;
 
 export const CATEGORY_META: Record<string, { color: string; soft: string; emoji: string }> = {
-  "Tax Filing": { color: "#10B981", soft: "#D1FAE5", emoji: "📊" },
-  "GST": { color: "#2563EB", soft: "#DBEAFE", emoji: "🧾" },
-  "Company Registration": { color: "#7C3AED", soft: "#EDE9FE", emoji: "🏢" },
-  "Licenses": { color: "#D97706", soft: "#FEF3C7", emoji: "📜" },
-  "Intellectual Property": { color: "#DC2626", soft: "#FEE2E2", emoji: "🛡️" },
+  "Tax Filing": { color: "#059669", soft: "#ECFDF5", emoji: "📊" },
+  "GST": { color: "#2563EB", soft: "#EFF6FF", emoji: "🧾" },
+  "Company Registration": { color: "#7C3AED", soft: "#F5F3FF", emoji: "🏢" },
+  "Licenses": { color: "#D97706", soft: "#FFFBEB", emoji: "📜" },
+  "Intellectual Property": { color: "#DC2626", soft: "#FEF2F2", emoji: "🛡️" },
 };
