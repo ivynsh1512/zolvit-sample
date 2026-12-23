@@ -122,7 +122,7 @@ export default function ProfileScreen() {
           <Text style={styles.logoutText}>Sign out</Text>
         </TouchableOpacity>
 
-        <Text style={styles.version}>Zolvit · Wadhwani Associates</Text>
+        <Text style={styles.version}>Wadhwani LegalPro</Text>
       </ScrollView>
     </SafeAreaView>
   );

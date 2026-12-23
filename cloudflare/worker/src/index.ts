@@ -262,8 +262,8 @@ export default {
             toEmail: email,
             recipientName: displayName,
             businessEventId: `welcome:${userId}`,
-            subject: "Welcome to Zolvit",
-            title: "Welcome to Zolvit",
+            subject: "Welcome to Wadhwani LegalPro",
+            title: "Welcome to Wadhwani LegalPro",
             lines: [
               "Your account is ready. You can now browse tax, GST, incorporation, and compliance services.",
               `Your referral code is <strong>${refCode}</strong>.`,
@@ -311,9 +311,9 @@ export default {
             toEmail: origEmail,
             recipientName: origName,
             businessEventId: `delete:${user.id}`,
-            subject: "Your Zolvit account deletion confirmation",
+            subject: "Your Wadhwani LegalPro account deletion confirmation",
             title: "Account Deleted",
-            lines: ["Your Zolvit account has been deactivated and active access revoked."],
+            lines: ["Your Wadhwani LegalPro account has been deactivated and active access revoked."],
           })
         );
         return json({ status: "deleted" }, 200, request, env, requestId);

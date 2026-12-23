@@ -133,7 +133,7 @@ export default function SignupScreen() {
                 <ShieldCheck color={colors.accent} size={24} strokeWidth={2.5} />
               </View>
               <View>
-                <Text style={styles.brand}>Zolvit</Text>
+                <Text style={styles.brand}>Wadhwani LegalPro</Text>
                 <Text style={styles.tagline}>Tax, GST & Legal Compliance</Text>
               </View>
             </View>

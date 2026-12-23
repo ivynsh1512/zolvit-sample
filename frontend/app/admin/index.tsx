@@ -83,7 +83,7 @@ export default function AdminDashboard() {
             </View>
             <View>
               <Text style={styles.badge}>ADMIN CONSOLE</Text>
-              <Text style={styles.topTitle}>Zolvit Operations</Text>
+              <Text style={styles.topTitle}>Wadhwani LegalPro Operations</Text>
             </View>
           </View>
           <View style={styles.topActions}>

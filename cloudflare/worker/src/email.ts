@@ -22,7 +22,7 @@ function wrapHtml(title: string, greeting: string, lines: string[]): string {
     .join("");
   return `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#f4f4f5;font-family:-apple-system,Segoe UI,sans-serif">
   <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden">
-    <div style="padding:18px 24px;background:#09090b;color:#fff;font-weight:800;font-size:18px">Zolvit</div>
+    <div style="padding:18px 24px;background:#09090b;color:#fff;font-weight:800;font-size:18px">Wadhwani LegalPro</div>
     <div style="padding:24px">
       <h2 style="margin:0 0 14px;color:#09090b">${esc(title)}</h2>
       <p style="margin:0 0 14px;font-weight:600;color:#09090b">${esc(greeting)}</p>
@@ -58,7 +58,7 @@ export async function sendTransactionalEmail(
 
   const jobId = crypto.randomUUID();
   const now = new Date().toISOString();
-  const fromEmail = env.RESEND_FROM || "Zolvit <onboarding@resend.dev>";
+  const fromEmail = env.RESEND_FROM || "Wadhwani LegalPro <onboarding@resend.dev>";
   const greeting = `Hi ${extractFirstName(params.recipientName)},`;
   const html = wrapHtml(params.title, greeting, params.lines);
   const text = [greeting, "", ...params.lines.map((l) => l.replace(/<[^>]+>/g, ""))].join("\n");

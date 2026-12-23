@@ -57,7 +57,7 @@ export default function InvoiceScreen() {
         <View style={styles.card}>
           <View style={styles.head}>
             <View>
-              <Text style={styles.brand}>Zolvit</Text>
+              <Text style={styles.brand}>Wadhwani LegalPro</Text>
               <Text style={styles.brandSub}>{inv.company.name}</Text>
             </View>
             <View style={styles.invoiceBadge}>

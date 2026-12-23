@@ -86,7 +86,7 @@ export default function HomeScreen() {
               <ShieldCheck color={colors.accent} size={22} strokeWidth={2.4} />
             </View>
             <View>
-              <Text style={styles.brandTitle}>Zolvit</Text>
+              <Text style={styles.brandTitle}>Wadhwani LegalPro</Text>
               <Text style={styles.brandSub}>
                 {user ? `Welcome back, ${user.name.split(" ")[0]}` : "Tax, GST & Legal Compliance"}
               </Text>

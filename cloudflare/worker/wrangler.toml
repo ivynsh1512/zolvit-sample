@@ -6,9 +6,9 @@ workers_dev = true
 [vars]
 ENVIRONMENT = "production"
 FIREBASE_PROJECT_ID = "wadhwani-assosiates"
-RESEND_FROM = "Zolvit <onboarding@resend.dev>"
+RESEND_FROM = "Wadhwani LegalPro <onboarding@resend.dev>"
 RESEND_REPLY_TO = "support@wadhwaniassociates.in"
-COMPANY_NAME = "Wadhwani Associates"
+COMPANY_NAME = "Wadhwani LegalPro"
 COMPANY_EMAIL = "accounts@wadhwaniassociates.in"
 ALLOWED_ORIGINS = "*"
 

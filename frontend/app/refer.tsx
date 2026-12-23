@@ -47,8 +47,8 @@ export default function ReferScreen() {
     try {
       await Share.share({
         message:
-          `Hey! I'm using TaxLegal Pro for my tax & legal filings — fast, expert CAs, secure. ` +
-          `Sign up with my code "${data.code}" and get ₹${data.referee_bonus} instant credit. https://taxlegal.pro`,
+          `Hey! I'm using Wadhwani LegalPro for my tax & legal filings — fast, expert CAs, secure. ` +
+          `Sign up with my code "${data.code}" and get ₹${data.referee_bonus} instant credit.`,
       });
     } catch {}
   };

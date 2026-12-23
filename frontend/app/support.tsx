@@ -21,7 +21,7 @@ export default function SupportScreen() {
       <View style={styles.container}>
         <View style={styles.card}>
           <ShieldCheck color={colors.accent} size={24} />
-          <Text style={styles.title}>TaxLegal Pro Support</Text>
+          <Text style={styles.title}>Wadhwani LegalPro Support</Text>
           <Text style={styles.text}>For order help, payments, document handling, refunds, privacy, or account deletion support, contact us from your registered email or phone.</Text>
         </View>
         <TouchableOpacity testID="email-support" style={styles.row} onPress={() => Linking.openURL(`mailto:${legalContent.supportEmail}`)}>

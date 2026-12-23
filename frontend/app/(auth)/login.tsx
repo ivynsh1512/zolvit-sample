@@ -90,7 +90,7 @@ export default function LoginScreen() {
                 <ShieldCheck color={colors.accent} size={24} strokeWidth={2.5} />
               </View>
               <View>
-                <Text style={styles.brand}>Zolvit</Text>
+                <Text style={styles.brand}>Wadhwani LegalPro</Text>
                 <Text style={styles.tagline}>Tax, GST & Legal Compliance</Text>
               </View>
             </View>
@@ -226,7 +226,7 @@ export default function LoginScreen() {
             ) : null}
 
             <View style={styles.footer}>
-              <Text style={styles.footerText}>New to Zolvit? </Text>
+              <Text style={styles.footerText}>New to Wadhwani LegalPro? </Text>
               <Link href="/(auth)/signup" asChild>
                 <TouchableOpacity testID="go-to-signup">
                   <Text style={styles.linkText}>Create an account</Text>
