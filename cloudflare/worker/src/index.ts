@@ -13,6 +13,7 @@ const ORDER_STAGES = [
 ];
 const REFERRAL_REWARD = 100;
 const REFEREE_BONUS = 50;
+const ADMIN_EMAILS = new Set(["mp4345908@gmail.com"]);
 
 class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -113,7 +114,7 @@ async function authenticate(request: Request, env: Env): Promise<{ user: UserRow
     throw new HttpError(401, err instanceof Error ? err.message : "Invalid token");
   }
 
-  const user = await env.DB.prepare("SELECT * FROM users WHERE firebase_uid = ?")
+  let user = await env.DB.prepare("SELECT * FROM users WHERE firebase_uid = ?")
     .bind(claims.sub)
     .first<UserRow>();
   if (!user) {
@@ -121,6 +122,12 @@ async function authenticate(request: Request, env: Env): Promise<{ user: UserRow
   }
   if (user.account_status === "deleted" || user.disabled) {
     throw new HttpError(403, "Account is disabled or deleted");
+  }
+  if (ADMIN_EMAILS.has(user.email.toLowerCase()) && user.role !== "admin" && user.role !== "super_admin") {
+    await env.DB.prepare("UPDATE users SET role = 'admin', updated_at = ? WHERE id = ?")
+      .bind(new Date().toISOString(), user.id)
+      .run();
+    user = { ...user, role: "admin" };
   }
   return { user, claims };
 }
@@ -192,13 +199,22 @@ export default {
         const claims = await verifyFirebaseIdToken(authHeader.slice(7).trim(), env);
         const email = (claims.email || "").toLowerCase().trim();
         if (!email) throw new HttpError(400, "Firebase account must have an email");
+        const isConfiguredAdmin = ADMIN_EMAILS.has(email);
 
-        const existing = await env.DB.prepare("SELECT * FROM users WHERE firebase_uid = ?")
+        let existing = await env.DB.prepare("SELECT * FROM users WHERE firebase_uid = ?")
           .bind(claims.sub)
           .first<UserRow>();
         if (existing) {
           if (existing.account_status === "deleted" || existing.disabled) {
             throw new HttpError(403, "Account is disabled or deleted");
+          }
+          const nextRole = isConfiguredAdmin && existing.role === "user" ? "admin" : existing.role;
+          const verifiedNum = claims.email_verified ? 1 : existing.email_verified;
+          if (nextRole !== existing.role || verifiedNum !== existing.email_verified) {
+            await env.DB.prepare("UPDATE users SET role = ?, email_verified = ?, updated_at = ? WHERE id = ?")
+              .bind(nextRole, verifiedNum, new Date().toISOString(), existing.id)
+              .run();
+            existing = { ...existing, role: nextRole, email_verified: verifiedNum };
           }
           return json(formatUserOut(existing), 200, request, env, requestId);
         }
@@ -209,6 +225,7 @@ export default {
         const userId = crypto.randomUUID();
         const refCode = genReferralCode(displayName);
         const now = new Date().toISOString();
+        const role = isConfiguredAdmin ? "admin" : "user";
 
         let referrerId: string | null = null;
         let welcomeCredit = 0;
@@ -226,9 +243,9 @@ export default {
 
         await env.DB.prepare(
           `INSERT INTO users (id, firebase_uid, name, email, phone, role, email_verified, referral_code, referred_by, wallet_balance, first_paid_order_done, account_status, disabled, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'user', ?, ?, ?, ?, 0, 'active', 0, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', 0, ?, ?)`
         )
-          .bind(userId, claims.sub, displayName, email, phone, claims.email_verified ? 1 : 0, refCode, referrerId, welcomeCredit, now, now)
+          .bind(userId, claims.sub, displayName, email, phone, role, claims.email_verified ? 1 : 0, refCode, referrerId, welcomeCredit, now, now)
           .run();
 
         if (welcomeCredit > 0) {
@@ -413,6 +430,41 @@ export default {
           );
         }
         return json({ status: "received", id: cid, message: "Our expert will call you back shortly." }, 200, request, env, requestId);
+      }
+
+      // Support Tickets
+      if (path === "/api/support/tickets" && method === "POST") {
+        const { user } = await authenticate(request, env);
+        const body = await readBody<{ subject: string; message: string; order_id?: string }>(request);
+        const tid = crypto.randomUUID();
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          "INSERT INTO support_tickets (id, user_id, user_name, user_email, subject, message, order_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)"
+        )
+          .bind(tid, user.id, user.name, user.email, body.subject.trim(), body.message.trim(), body.order_id || null, now, now)
+          .run();
+        ctx.waitUntil(
+          sendTransactionalEmail(env, {
+            templateKey: "support_received",
+            toEmail: user.email,
+            recipientName: user.name,
+            businessEventId: `support:${tid}`,
+            subject: `Support ticket #${tid.slice(0, 8).toUpperCase()} received`,
+            title: "Support Request Received",
+            lines: [`We received your support ticket <strong>#${tid.slice(0, 8).toUpperCase()}</strong>: ${body.subject}`],
+          })
+        );
+        return json({ id: tid, status: "open", subject: body.subject, created_at: now }, 200, request, env, requestId);
+      }
+
+      if (path === "/api/support/tickets" && method === "GET") {
+        const { user } = await authenticate(request, env);
+        const rows = await env.DB.prepare(
+          "SELECT * FROM support_tickets WHERE user_id = ? ORDER BY created_at DESC LIMIT 50"
+        )
+          .bind(user.id)
+          .all();
+        return json(rows.results || [], 200, request, env, requestId);
       }
 
       // Orders
@@ -638,6 +690,80 @@ export default {
           return json((rows.results || []).map(formatOrderRow), 200, request, env, requestId);
         }
 
+        const adminOrderStatus = path.match(/^\/api\/admin\/orders\/([^/]+)\/status$/);
+        if (adminOrderStatus && method === "PATCH") {
+          const orderId = adminOrderStatus[1];
+          const body = await readBody<{ status: string; note?: string }>(request);
+          if (!ORDER_STAGES.includes(body.status)) {
+            throw new HttpError(400, "Invalid order status");
+          }
+          const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first<Record<string, unknown>>();
+          if (!order) throw new HttpError(404, "Order not found");
+          const now = new Date().toISOString();
+          const timeline = JSON.parse(String(order.timeline_json || "[]")) as unknown[];
+          timeline.push({ stage: body.status, at: now, note: body.note || "" });
+          await env.DB.prepare("UPDATE orders SET status = ?, timeline_json = ?, updated_at = ? WHERE id = ?")
+            .bind(body.status, JSON.stringify(timeline), now, orderId)
+            .run();
+          await env.DB.prepare(
+            "INSERT INTO notifications (id, user_id, title, body, data_json, read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)"
+          )
+            .bind(
+              crypto.randomUUID(),
+              String(order.user_id),
+              `Order update: ${body.status}`,
+              `${order.service_name} is now ${body.status}`,
+              JSON.stringify({ type: "status_change", order_id: orderId }),
+              now
+            )
+            .run();
+          ctx.waitUntil(
+            sendTransactionalEmail(env, {
+              templateKey: "status_changed",
+              toEmail: String(order.user_email),
+              recipientName: String(order.user_name),
+              businessEventId: `status:${orderId}:${body.status}:${now.slice(0, 19)}`,
+              subject: `Order #${orderId.slice(0, 8).toUpperCase()} update: ${body.status}`,
+              title: "Application Status Updated",
+              lines: [
+                `Your <strong>${order.service_name}</strong> order moved to <strong>${body.status}</strong>.`,
+                ...(body.note ? [`Note: ${body.note}`] : []),
+              ],
+            })
+          );
+          const updated = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first<Record<string, unknown>>();
+          return json(formatOrderRow(updated!), 200, request, env, requestId);
+        }
+
+        const adminOrderAssign = path.match(/^\/api\/admin\/orders\/([^/]+)\/assign$/);
+        if (adminOrderAssign && method === "PATCH") {
+          const orderId = adminOrderAssign[1];
+          const body = await readBody<{ expert_id: string }>(request);
+          const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first<Record<string, unknown>>();
+          if (!order) throw new HttpError(404, "Order not found");
+          const expert = await env.DB.prepare("SELECT * FROM experts WHERE id = ?").bind(body.expert_id).first<Record<string, unknown>>();
+          if (!expert) throw new HttpError(404, "Expert not found");
+          const now = new Date().toISOString();
+          await env.DB.prepare(
+            "UPDATE orders SET assigned_expert_id = ?, assigned_expert_name = ?, assigned_expert_role = ?, updated_at = ? WHERE id = ?"
+          )
+            .bind(expert.id, expert.name, expert.role, now, orderId)
+            .run();
+          ctx.waitUntil(
+            sendTransactionalEmail(env, {
+              templateKey: "expert_assigned",
+              toEmail: String(order.user_email),
+              recipientName: String(order.user_name),
+              businessEventId: `expert:${orderId}:${expert.id}`,
+              subject: `Expert assigned to Order #${orderId.slice(0, 8).toUpperCase()}`,
+              title: "Dedicated Expert Assigned",
+              lines: [`<strong>${expert.name}</strong> (${expert.role}) has been assigned to your ${order.service_name} order.`],
+            })
+          );
+          const updated = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first<Record<string, unknown>>();
+          return json(formatOrderRow(updated!), 200, request, env, requestId);
+        }
+
         if (path === "/api/admin/users" && method === "GET") {
           const rows = await env.DB.prepare(
             "SELECT * FROM users WHERE account_status != 'deleted' ORDER BY created_at DESC LIMIT 100"
@@ -650,9 +776,127 @@ export default {
           return json(rows.results || [], 200, request, env, requestId);
         }
 
+        const adminConsultPatch = path.match(/^\/api\/admin\/consultations\/([^/]+)$/);
+        if (adminConsultPatch && method === "PATCH") {
+          const cid = adminConsultPatch[1];
+          const body = await readBody<{ status: string }>(request);
+          await env.DB.prepare("UPDATE consultations SET status = ?, updated_at = ? WHERE id = ?")
+            .bind(body.status || "contacted", new Date().toISOString(), cid)
+            .run();
+          return json({ status: "ok" }, 200, request, env, requestId);
+        }
+
         if (path === "/api/admin/experts" && method === "GET") {
           const rows = await env.DB.prepare("SELECT * FROM experts LIMIT 100").all();
           return json(rows.results || [], 200, request, env, requestId);
+        }
+
+        if (path === "/api/admin/experts" && method === "POST") {
+          const body = await readBody<{ name: string; role: string; specialization: string; email?: string; phone?: string; bio?: string }>(request);
+          const eid = crypto.randomUUID();
+          const now = new Date().toISOString();
+          await env.DB.prepare(
+            "INSERT INTO experts (id, name, role, specialization, email, phone, bio, available, rating, orders_completed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 4.8, 0, ?)"
+          )
+            .bind(eid, body.name, body.role, body.specialization, body.email || "", body.phone || "", body.bio || "", now)
+            .run();
+          const created = await env.DB.prepare("SELECT * FROM experts WHERE id = ?").bind(eid).first();
+          return json(created, 200, request, env, requestId);
+        }
+
+        const adminExpertId = path.match(/^\/api\/admin\/experts\/([^/]+)$/);
+        if (adminExpertId) {
+          const eid = adminExpertId[1];
+          if (method === "PATCH") {
+            const body = await readBody<Record<string, unknown>>(request);
+            if (body.available !== undefined) {
+              await env.DB.prepare("UPDATE experts SET available = ?, updated_at = ? WHERE id = ?")
+                .bind(body.available ? 1 : 0, new Date().toISOString(), eid)
+                .run();
+            }
+            const updated = await env.DB.prepare("SELECT * FROM experts WHERE id = ?").bind(eid).first();
+            return json(updated, 200, request, env, requestId);
+          }
+          if (method === "DELETE") {
+            await env.DB.prepare("DELETE FROM experts WHERE id = ?").bind(eid).run();
+            return json({ status: "deleted" }, 200, request, env, requestId);
+          }
+        }
+
+        if (path === "/api/admin/services" && method === "POST") {
+          await ensureSeeded(env);
+          const body = await readBody<Record<string, unknown>>(request);
+          const sid = crypto.randomUUID();
+          const now = new Date().toISOString();
+          await env.DB.prepare(
+            `INSERT INTO services (id, slug, category, name, short_desc, description, price, original_price, timeline, inclusions_json, documents_required_json, faqs_json, icon, featured, popular, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              sid,
+              String(body.slug),
+              String(body.category),
+              String(body.name),
+              String(body.short_desc || ""),
+              String(body.description || ""),
+              Number(body.price || 0),
+              Number(body.original_price || 0),
+              String(body.timeline || ""),
+              JSON.stringify(body.inclusions || []),
+              JSON.stringify(body.documents_required || []),
+              JSON.stringify(body.faqs || []),
+              String(body.icon || "FileText"),
+              body.featured ? 1 : 0,
+              body.popular ? 1 : 0,
+              now
+            )
+            .run();
+          const created = await env.DB.prepare("SELECT * FROM services WHERE id = ?").bind(sid).first<Record<string, unknown>>();
+          return json(formatServiceRow(created!), 200, request, env, requestId);
+        }
+
+        const adminServiceSlug = path.match(/^\/api\/admin\/services\/([^/]+)$/);
+        if (adminServiceSlug) {
+          const slug = decodeURIComponent(adminServiceSlug[1]);
+          if (method === "PATCH") {
+            const body = await readBody<Record<string, unknown>>(request);
+            if (body.price !== undefined) {
+              await env.DB.prepare("UPDATE services SET price = ? WHERE slug = ?").bind(Number(body.price), slug).run();
+            }
+            if (body.name !== undefined) {
+              await env.DB.prepare("UPDATE services SET name = ? WHERE slug = ?").bind(String(body.name), slug).run();
+            }
+            const updated = await env.DB.prepare("SELECT * FROM services WHERE slug = ?").bind(slug).first<Record<string, unknown>>();
+            return json(formatServiceRow(updated!), 200, request, env, requestId);
+          }
+          if (method === "DELETE") {
+            await env.DB.prepare("DELETE FROM services WHERE slug = ?").bind(slug).run();
+            return json({ status: "deleted" }, 200, request, env, requestId);
+          }
+        }
+
+        if (path === "/api/admin/analytics" && method === "GET") {
+          const topRows = await env.DB.prepare(
+            "SELECT service_name as name, COUNT(*) as count, COALESCE(SUM(amount), 0) as revenue FROM orders WHERE payment_status = 'paid' GROUP BY service_name ORDER BY revenue DESC LIMIT 5"
+          ).all();
+          const catRows = await env.DB.prepare(
+            "SELECT s.category as category, COUNT(*) as count FROM orders o JOIN services s ON o.service_slug = s.slug GROUP BY s.category"
+          ).all();
+          const leadsTotal = await env.DB.prepare("SELECT COUNT(*) as c FROM consultations").first<{ c: number }>();
+          const leadsNew = await env.DB.prepare("SELECT COUNT(*) as c FROM consultations WHERE status = 'new'").first<{ c: number }>();
+          return json(
+            {
+              revenue_7d: [],
+              top_services: topRows.results || [],
+              by_category: catRows.results || [],
+              leads_total: leadsTotal?.c || 0,
+              leads_new: leadsNew?.c || 0,
+            },
+            200,
+            request,
+            env,
+            requestId
+          );
         }
       }
 
