@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS services (
   documents_required_json TEXT NOT NULL DEFAULT '[]',
   faqs_json TEXT NOT NULL DEFAULT '[]',
   icon TEXT NOT NULL DEFAULT 'FileText',
+  image_url TEXT DEFAULT '',
   featured INTEGER NOT NULL DEFAULT 0,
   popular INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
@@ -184,6 +185,20 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   event_type TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  required_for TEXT DEFAULT '',
+  content_type TEXT NOT NULL,
+  file_size INTEGER NOT NULL,
+  data_uri TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_documents_order ON documents(order_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS audit_logs (
   id TEXT PRIMARY KEY,

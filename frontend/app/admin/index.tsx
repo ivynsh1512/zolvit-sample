@@ -1,16 +1,18 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Alert, Modal, Pressable,
+  ActivityIndicator, RefreshControl, Alert, Modal, Pressable, TextInput, Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import {
   Users, ShoppingBag, IndianRupee, LogOut, CheckCircle2,
   Filter, ChevronRight, X, Briefcase, PhoneCall, BarChart3, ShieldCheck, ExternalLink,
+  FileText, Download, UserCheck,
 } from "lucide-react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
+import { toErrorMessage } from "../../src/errors";
 import { colors, spacing, radius, shadow, formatINR } from "../../src/theme";
 
 const STAGES = ["Order Placed", "Documents Received", "Under Process", "Filed / Submitted", "Completed"];
@@ -20,11 +22,15 @@ export default function AdminDashboard() {
   const { user, logout } = useAuth();
   const [stats, setStats] = useState<any>(null);
   const [orders, setOrders] = useState<any[]>([]);
+  const [experts, setExperts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<string>("All");
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [statusNote, setStatusNote] = useState("");
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
 
   useEffect(() => {
     if (user && user.role !== "admin" && user.role !== "super_admin") {
@@ -34,12 +40,14 @@ export default function AdminDashboard() {
 
   const load = useCallback(async () => {
     try {
-      const [s, o]: any = await Promise.all([
+      const [s, o, ex]: any = await Promise.all([
         api.adminStats(),
         api.adminOrders(filter === "All" ? undefined : filter),
+        api.adminExperts().catch(() => []),
       ]);
       setStats(s);
       setOrders(o);
+      setExperts(Array.isArray(ex) ? ex : []);
     } catch (e: any) {
       Alert.alert("Error", e.message);
     } finally {
@@ -52,14 +60,65 @@ export default function AdminDashboard() {
 
   const onRefresh = () => { setRefreshing(true); load(); };
 
-  const updateStatus = async (newStatus: string) => {
-    if (!selectedOrder) return;
+  const openOrderModal = async (o: any) => {
+    setSelectedOrder(o);
+    setStatusNote("");
     try {
-      await api.adminUpdateOrder(selectedOrder.id, { status: newStatus, note: `Moved to ${newStatus} by admin` });
-      setSelectedOrder(null);
+      const full = await api.getOrder(o.id);
+      setSelectedOrder(full);
+    } catch {}
+  };
+
+  const updateStatus = async (newStatus: string) => {
+    if (!selectedOrder || savingOrder) return;
+    setSavingOrder(true);
+    try {
+      const updated = await api.adminUpdateOrder(selectedOrder.id, {
+        status: newStatus,
+        note: statusNote.trim() || `Moved to ${newStatus} by admin`,
+      });
+      setSelectedOrder(updated);
+      setStatusNote("");
       await load();
     } catch (e: any) {
       Alert.alert("Error", e.message);
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
+  const assignExpert = async (expertId: string) => {
+    if (!selectedOrder || savingOrder) return;
+    setSavingOrder(true);
+    try {
+      const updated = await api.adminAssignExpert(selectedOrder.id, expertId);
+      setSelectedOrder(updated);
+      await load();
+    } catch (e: any) {
+      Alert.alert("Error", e.message);
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
+  const downloadDocument = async (docId: string, filename: string) => {
+    setDownloadingId(docId);
+    try {
+      const res = await api.getDocument(docId);
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        const a = document.createElement("a");
+        a.href = res.data_uri;
+        a.download = res.filename || filename || "document";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } else {
+        Alert.alert("Document Ready", `${res.filename} (${Math.max(1, Math.round(res.file_size / 1024))} KB)`);
+      }
+    } catch (e: unknown) {
+      Alert.alert("Error", toErrorMessage(e));
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -116,7 +175,7 @@ export default function AdminDashboard() {
               <Briefcase color={colors.text} size={18} strokeWidth={2} />
             </View>
             <Text style={styles.linkText}>Services</Text>
-            <Text style={styles.linkSub}>Catalogue & pricing</Text>
+            <Text style={styles.linkSub}>Prices, images & catalog</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="link-experts" style={styles.linkCard} onPress={() => router.push("/admin/experts")}>
             <View style={[styles.linkIconBox, { backgroundColor: colors.infoSoft }]}>
@@ -143,8 +202,8 @@ export default function AdminDashboard() {
 
         <View style={styles.sectionHead}>
           <View>
-            <Text style={styles.sectionTitle}>Recent Orders</Text>
-            <Text style={styles.sectionSub}>{orders.length} matching records</Text>
+            <Text style={styles.sectionTitle}>Customer Orders</Text>
+            <Text style={styles.sectionSub}>{orders.length} records · Click any order to view documents, customer info & update status</Text>
           </View>
           <TouchableOpacity testID="open-filter" style={styles.filterBtn} onPress={() => setFilterOpen(true)}>
             <Filter color={colors.textSecondary} size={14} />
@@ -160,12 +219,13 @@ export default function AdminDashboard() {
           <View style={styles.ordersList}>
             {orders.map((o) => {
               const isPaid = o.payment_status === "paid";
+              const docCount = Array.isArray(o.documents) ? o.documents.length : 0;
               return (
                 <TouchableOpacity
                   key={o.id}
                   testID={`admin-order-${o.id}`}
                   style={styles.orderCard}
-                  onPress={() => setSelectedOrder(o)}
+                  onPress={() => openOrderModal(o)}
                   activeOpacity={0.8}
                 >
                   <View style={{ flex: 1 }}>
@@ -173,6 +233,8 @@ export default function AdminDashboard() {
                       <Text style={styles.orderIdText}>#{o.id.slice(0, 8).toUpperCase()}</Text>
                       <Text style={styles.metaDot}>·</Text>
                       <Text style={styles.orderCustomer}>{o.user_name}</Text>
+                      <Text style={styles.metaDot}>·</Text>
+                      <Text style={styles.orderCustomer}>{docCount} docs</Text>
                     </View>
                     <Text style={styles.orderService}>{o.service_name}</Text>
                     <View style={styles.metaRow}>
@@ -182,6 +244,9 @@ export default function AdminDashboard() {
                           {isPaid ? "PAID" : "PENDING"}
                         </Text>
                       </View>
+                      {o.assigned_expert_name ? (
+                        <Text style={styles.expertTag}>Expert: {o.assigned_expert_name}</Text>
+                      ) : null}
                     </View>
                   </View>
                   <View style={styles.statusTag}>
@@ -219,31 +284,99 @@ export default function AdminDashboard() {
 
       <Modal visible={!!selectedOrder} transparent animationType="fade" onRequestClose={() => setSelectedOrder(null)}>
         <Pressable style={styles.modalOverlay} onPress={() => setSelectedOrder(null)}>
-          <Pressable style={[styles.modalSheet, { maxHeight: "85%" }]}>
+          <Pressable style={[styles.modalSheet, { maxWidth: 560, maxHeight: "88%" }]}>
             <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>Order Details & Status</Text>
+              <Text style={styles.modalTitle}>
+                Order #{selectedOrder?.id?.slice(0, 8).toUpperCase()}
+              </Text>
               <TouchableOpacity onPress={() => setSelectedOrder(null)}><X color={colors.text} size={20} /></TouchableOpacity>
             </View>
             {selectedOrder ? (
-              <ScrollView>
+              <ScrollView showsVerticalScrollIndicator={false}>
                 <View style={styles.detailBlock}>
-                  <Text style={styles.detailLabel}>CUSTOMER</Text>
+                  <Text style={styles.detailLabel}>CUSTOMER INFORMATION</Text>
                   <Text style={styles.detailText}>{selectedOrder.user_name}</Text>
                   <Text style={styles.detailSub}>{selectedOrder.user_email}</Text>
-                  {selectedOrder.user_phone ? <Text style={styles.detailSub}>{selectedOrder.user_phone}</Text> : null}
+                  {selectedOrder.user_phone ? <Text style={styles.detailSub}>Phone: {selectedOrder.user_phone}</Text> : null}
+                  {selectedOrder.notes ? <Text style={[styles.detailSub, { color: colors.text, marginTop: 4 }]}>Customer Notes: {selectedOrder.notes}</Text> : null}
                 </View>
+
                 <View style={styles.detailBlock}>
-                  <Text style={styles.detailLabel}>SERVICE</Text>
+                  <Text style={styles.detailLabel}>SERVICE & PAYMENT</Text>
                   <Text style={styles.detailText}>{selectedOrder.service_name}</Text>
                   <Text style={styles.detailSub}>{formatINR(selectedOrder.amount)} · {selectedOrder.payment_status.toUpperCase()}</Text>
                 </View>
-                <Text style={styles.detailLabel}>UPDATE STAGE</Text>
+
+                <View style={styles.detailBlock}>
+                  <Text style={styles.detailLabel}>UPLOADED DOCUMENTS ({(selectedOrder.documents || []).length})</Text>
+                  {(selectedOrder.documents || []).length === 0 ? (
+                    <Text style={styles.detailSub}>No documents uploaded by customer yet.</Text>
+                  ) : (
+                    <View style={{ gap: 8, marginTop: 4 }}>
+                      {(selectedOrder.documents || []).map((d: any, idx: number) => (
+                        <View key={d.id || idx} style={styles.docItem}>
+                          <FileText color={colors.accent} size={16} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.docItemTitle}>{d.required_for || d.name}</Text>
+                            <Text style={styles.docItemSub}>{d.name} {d.size ? `· ${Math.max(1, Math.round(d.size / 1024))} KB` : ""}</Text>
+                          </View>
+                          {d.id ? (
+                            <TouchableOpacity
+                              style={styles.dlBtn}
+                              onPress={() => downloadDocument(d.id, d.name)}
+                              disabled={downloadingId === d.id}
+                            >
+                              {downloadingId === d.id ? (
+                                <ActivityIndicator size="small" color={colors.accent} />
+                              ) : (
+                                <Download color={colors.text} size={15} />
+                              )}
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+
+                {experts.length > 0 ? (
+                  <View style={styles.detailBlock}>
+                    <Text style={styles.detailLabel}>ASSIGN EXPERT</Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                      {experts.map((ex) => {
+                        const assigned = selectedOrder.assigned_expert_id === ex.id;
+                        return (
+                          <TouchableOpacity
+                            key={ex.id}
+                            style={[styles.expertChip, assigned && styles.expertChipActive]}
+                            onPress={() => assignExpert(ex.id)}
+                            disabled={savingOrder}
+                          >
+                            <UserCheck color={assigned ? "#fff" : colors.textSecondary} size={13} />
+                            <Text style={[styles.expertChipText, assigned && { color: "#fff" }]}>
+                              {ex.name} ({ex.role})
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+
+                <Text style={styles.detailLabel}>UPDATE ORDER STATUS</Text>
+                <TextInput
+                  style={styles.noteInput}
+                  value={statusNote}
+                  onChangeText={setStatusNote}
+                  placeholder="Optional note for customer (appears on timeline & email)..."
+                  placeholderTextColor={colors.textTertiary}
+                />
                 {STAGES.map((s) => (
                   <TouchableOpacity
                     key={s}
                     testID={`set-status-${s.toLowerCase().replace(/\s+/g, "-")}`}
                     style={[styles.statusOption, s === selectedOrder.status && { backgroundColor: colors.bgMuted, opacity: 0.6 }]}
-                    disabled={s === selectedOrder.status}
+                    disabled={s === selectedOrder.status || savingOrder}
                     onPress={() => updateStatus(s)}
                   >
                     <Text style={styles.statusOptionText}>{s}</Text>
@@ -343,11 +476,12 @@ const styles = StyleSheet.create({
   orderIdText: { fontSize: 11, color: colors.textSecondary, fontWeight: "700", letterSpacing: 0.4 },
   orderCustomer: { fontSize: 12, color: colors.textSecondary, fontWeight: "600" },
   orderService: { fontSize: 15, fontWeight: "700", color: colors.text, marginTop: 3 },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, flexWrap: "wrap" },
   metaAmount: { fontSize: 13, color: colors.text, fontWeight: "800" },
   metaDot: { color: colors.textTertiary },
   payBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.sm },
   metaStatus: { fontSize: 10, fontWeight: "800", letterSpacing: 0.4 },
+  expertTag: { fontSize: 11, color: colors.accentDark, fontWeight: "600" },
   statusTag: {
     backgroundColor: colors.bgSubtle, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.sm,
@@ -374,9 +508,30 @@ const styles = StyleSheet.create({
   detailLabel: { fontSize: 10, color: colors.textSecondary, fontWeight: "800", letterSpacing: 0.6, marginBottom: 6 },
   detailText: { fontSize: 15, color: colors.text, fontWeight: "700" },
   detailSub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  docItem: {
+    flexDirection: "row", alignItems: "center", gap: 10,
+    padding: 10, borderRadius: radius.md, backgroundColor: colors.bgMuted, borderWidth: 1, borderColor: colors.border,
+  },
+  docItemTitle: { fontSize: 13, fontWeight: "700", color: colors.text },
+  docItemSub: { fontSize: 11, color: colors.textSecondary },
+  dlBtn: {
+    width: 34, height: 34, borderRadius: radius.sm, backgroundColor: colors.bg,
+    borderWidth: 1, borderColor: colors.borderStrong, alignItems: "center", justifyContent: "center",
+  },
+  expertChip: {
+    flexDirection: "row", alignItems: "center", gap: 5,
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.bgMuted,
+  },
+  expertChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  expertChipText: { fontSize: 12, fontWeight: "600", color: colors.text },
+  noteInput: {
+    borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md,
+    backgroundColor: colors.bgMuted, padding: 10, fontSize: 13, color: colors.text, marginBottom: 10,
+  },
   statusOption: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    padding: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, marginBottom: 8,
+    padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, marginBottom: 6,
   },
   statusOptionText: { fontSize: 14, fontWeight: "700", color: colors.text },
   currentTag: { fontSize: 10, fontWeight: "800", color: colors.accent, letterSpacing: 0.5 },

@@ -116,11 +116,13 @@ export const api = {
     request<Order>(`/admin/orders/${id}/status`, { method: "PATCH", body }),
   adminUsers: () => request<User[]>("/admin/users"),
 
-  // Documents (R2 private storage + metadata)
+  // Documents (D1 private storage + metadata)
   updateDocuments: (orderId: string, documents: UploadedDocument[]) =>
     request<{ status: "ok"; count: number }>(`/orders/${orderId}/documents`, { method: "PATCH", body: { documents } }),
   uploadDocument: (body: { order_id: string; filename: string; required_for: string; data_uri: string }) =>
     request<UploadedDocument>("/documents/upload", { method: "POST", body }),
+  getDocument: (documentId: string) =>
+    request<{ id: string; order_id: string; filename: string; content_type: string; file_size: number; data_uri: string; created_at: string }>(`/documents/${documentId}`),
   getDocumentDownloadUrl: (documentId: string) =>
     request<{ download_url: string; expires_in: number }>(`/documents/${documentId}/download-url`),
   deleteDocument: (documentId: string) =>

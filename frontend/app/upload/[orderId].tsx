@@ -8,11 +8,11 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import {
-  ArrowLeft, Camera, Image as ImageIcon, FileText, CheckCircle2, X, Upload,
+  ArrowLeft, Camera, Image as ImageIcon, FileText, CheckCircle2, X, ShieldCheck, ArrowRight,
 } from "lucide-react-native";
 import { api } from "../../src/api";
 import { toErrorMessage } from "../../src/errors";
-import { colors, spacing, radius } from "../../src/theme";
+import { colors, spacing, radius, shadow } from "../../src/theme";
 import type { Order, Service, UploadedDocument } from "../../src/types";
 
 type Doc = UploadedDocument;
@@ -23,7 +23,7 @@ const ALLOWED_MIME_TYPES = ["application/pdf"];
 
 function isAllowedMime(mime?: string): boolean {
   if (!mime) return false;
-  return ALLOWED_MIME_TYPES.includes(mime) || ALLOWED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix));
+  return ALLOWED_MIME_TYPES.includes(mime) || ALLOWED_MIME_PREFIXES.some((p) => mime.startsWith(p));
 }
 
 function validatePickedFile(mime?: string, size?: number): string | null {
@@ -38,7 +38,7 @@ export default function UploadScreen() {
   const [order, setOrder] = useState<Order | null>(null);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
+  const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -47,7 +47,6 @@ export default function UploadScreen() {
         setOrder(o);
         const svc: Service = await api.service(o.service_slug);
         const required = svc.documents_required || [];
-        // Initialize docs list, preserve any already uploaded
         const existing: Doc[] = o.documents || [];
         const initial: Doc[] = required.map((name: string) => {
           const found = existing.find((d) => d.required_for === name);
@@ -62,34 +61,63 @@ export default function UploadScreen() {
     })();
   }, [orderId]);
 
-  const updateDoc = (idx: number, patch: Partial<Doc>) => {
-    setDocs((d) => d.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
+  const uploadToDatabase = async (idx: number, filename: string, dataUri: string) => {
+    setUploadingIdx(idx);
+    try {
+      const saved = await api.uploadDocument({
+        order_id: String(orderId),
+        filename,
+        required_for: docs[idx].required_for,
+        data_uri: dataUri,
+      });
+      setDocs((prev) => prev.map((x, i) => (i === idx ? { ...x, ...saved } : x)));
+    } catch (e: unknown) {
+      Alert.alert("Upload failed", toErrorMessage(e));
+    } finally {
+      setUploadingIdx(null);
+    }
+  };
+
+  const toDataUriFromUri = async (uri: string, fallbackMime: string): Promise<string> => {
+    const resp = await fetch(uri);
+    const blob = await resp.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read selected file"));
+      reader.readAsDataURL(blob.type ? blob : new Blob([blob], { type: fallbackMime }));
+    });
   };
 
   const pickCamera = async (idx: number) => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) return Alert.alert("Permission needed", "Camera access is required.");
-    const res = await ImagePicker.launchCameraAsync({ quality: 0.6, base64: true });
+    const res = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: true });
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
     const validation = validatePickedFile("image/jpeg", a.fileSize);
     if (validation) return Alert.alert("File not allowed", validation);
-    const uri = a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri;
-    updateDoc(idx, { uri, type: "image", mime: "image/jpeg", size: a.fileSize });
+    const dataUri = a.base64
+      ? `data:image/jpeg;base64,${a.base64}`
+      : await toDataUriFromUri(a.uri, "image/jpeg");
+    await uploadToDatabase(idx, a.fileName || `${docs[idx].required_for}.jpg`, dataUri);
   };
 
   const pickGallery = async (idx: number) => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return Alert.alert("Permission needed", "Gallery access is required.");
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.6, base64: true,
+      mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7, base64: true,
     });
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
-    const validation = validatePickedFile("image/jpeg", a.fileSize);
+    const mime = a.mimeType || "image/jpeg";
+    const validation = validatePickedFile(mime, a.fileSize);
     if (validation) return Alert.alert("File not allowed", validation);
-    const uri = a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri;
-    updateDoc(idx, { uri, type: "image", mime: "image/jpeg", size: a.fileSize });
+    const dataUri = a.base64
+      ? `data:${mime};base64,${a.base64}`
+      : await toDataUriFromUri(a.uri, mime);
+    await uploadToDatabase(idx, a.fileName || `${docs[idx].required_for}.jpg`, dataUri);
   };
 
   const pickFile = async (idx: number) => {
@@ -101,63 +129,51 @@ export default function UploadScreen() {
     const mime = a.mimeType || "application/pdf";
     const validation = validatePickedFile(mime, a.size);
     if (validation) return Alert.alert("File not allowed", validation);
-    let uri = a.uri;
-    // Read and convert to base64 for non-image files (web returns blob URI)
-    if (Platform.OS === "web" && a.uri.startsWith("blob:")) {
+    const dataUri = a.uri.startsWith("data:") ? a.uri : await toDataUriFromUri(a.uri, mime);
+    await uploadToDatabase(idx, a.name || `${docs[idx].required_for}.pdf`, dataUri);
+  };
+
+  const removeDoc = async (idx: number) => {
+    const target = docs[idx];
+    if (target.id) {
       try {
-        const resp = await fetch(a.uri);
-        const blob = await resp.blob();
-        const reader = new FileReader();
-        const base64: string = await new Promise((res, rej) => {
-          reader.onloadend = () => res(reader.result as string);
-          reader.onerror = rej;
-          reader.readAsDataURL(blob);
-        });
-        uri = base64;
-      } catch {}
+        await api.deleteDocument(target.id);
+      } catch (e: unknown) {
+        return Alert.alert("Delete failed", toErrorMessage(e));
+      }
     }
-    updateDoc(idx, { uri, type: "file", mime, size: a.size, name: a.name || docs[idx].name });
+    setDocs((prev) =>
+      prev.map((x, i) => (i === idx ? { name: x.required_for, required_for: x.required_for } : x))
+    );
   };
-
-  const removeDoc = (idx: number) => updateDoc(idx, { uri: undefined, type: undefined });
-
-  const onContinue = async () => {
-    setUploading(true);
-    try {
-      await api.updateDocuments(String(orderId), docs);
-      router.replace(`/checkout/${orderId}`);
-    } catch (e: unknown) {
-      Alert.alert("Error", toErrorMessage(e));
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const onSkip = () => router.replace(`/checkout/${orderId}`);
 
   if (loading || !order) {
     return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={colors.accent} /></View></SafeAreaView>;
   }
 
-  const uploadedCount = docs.filter((d) => d.uri).length;
+  const uploadedCount = docs.filter((d) => Boolean(d.id || d.uri)).length;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="upload-screen">
-      <View style={styles.topBar}>
-        <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
-          <ArrowLeft color={colors.text} size={20} />
-        </TouchableOpacity>
-        <Text style={styles.topTitle}>Upload Documents</Text>
-        <View style={{ width: 40 }} />
+      <View style={styles.topBarWrap}>
+        <View style={styles.topBar}>
+          <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
+            <ArrowLeft color={colors.text} size={20} />
+          </TouchableOpacity>
+          <Text style={styles.topTitle}>Upload Documents</Text>
+          <View style={{ width: 40 }} />
+        </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: 130 }}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text style={styles.h1}>{order.service_name}</Text>
-        <Text style={styles.sub}>Upload required documents to proceed. You can also skip and upload later.</Text>
+        <Text style={styles.sub}>
+          Order #{order.id.slice(0, 8).toUpperCase()} · Upload clear PDF or image files (max 5 MB each). Files are saved directly to your encrypted case record.
+        </Text>
 
         <View style={styles.progressCard}>
           <View>
-            <Text style={styles.progressLabel}>Uploaded</Text>
+            <Text style={styles.progressLabel}>Documents Uploaded</Text>
             <Text style={styles.progressNum}>{uploadedCount} <Text style={styles.progressTotal}>/ {docs.length}</Text></Text>
           </View>
           <View style={styles.progressBar}>
@@ -165,131 +181,152 @@ export default function UploadScreen() {
           </View>
         </View>
 
-        {docs.map((d, idx) => (
-          <View key={d.required_for} style={styles.docCard} testID={`doc-card-${idx}`}>
-            <View style={styles.docHead}>
-              <View style={[styles.docIcon, { backgroundColor: d.uri ? colors.accentSoft : colors.bgMuted }]}>
-                {d.uri ? <CheckCircle2 color={colors.accent} size={18} /> : <FileText color={colors.textSecondary} size={18} />}
+        {docs.map((d, idx) => {
+          const isUploaded = Boolean(d.id || d.uri);
+          const isUploading = uploadingIdx === idx;
+          return (
+            <View key={d.required_for} style={styles.docCard} testID={`doc-card-${idx}`}>
+              <View style={styles.docHead}>
+                <View style={[styles.docIcon, { backgroundColor: isUploaded ? colors.accentSoft : colors.bgSubtle }]}>
+                  {isUploaded ? <CheckCircle2 color={colors.accent} size={18} /> : <FileText color={colors.textSecondary} size={18} />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.docName}>{d.required_for}</Text>
+                  {isUploading ? (
+                    <Text style={[styles.docMeta, { color: colors.info }]}>Uploading to secure database...</Text>
+                  ) : isUploaded ? (
+                    <Text style={styles.docMeta}>
+                      {d.name} {d.size ? `· ${Math.max(1, Math.round(d.size / 1024))} KB` : ""} · Saved
+                    </Text>
+                  ) : (
+                    <Text style={styles.docMetaSec}>Required · Not uploaded</Text>
+                  )}
+                </View>
+                {isUploaded && !isUploading ? (
+                  <TouchableOpacity testID={`remove-doc-${idx}`} onPress={() => removeDoc(idx)} style={styles.removeBtn}>
+                    <X color={colors.error} size={16} />
+                  </TouchableOpacity>
+                ) : null}
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.docName}>{d.required_for}</Text>
-                {d.uri ? (
-                  <Text style={styles.docMeta}>
-                    {d.mime?.startsWith("image") ? "📷 Image" : "📄 File"} · uploaded
-                  </Text>
-                ) : (
-                  <Text style={styles.docMetaSec}>Not uploaded</Text>
-                )}
-              </View>
-              {d.uri ? (
-                <TouchableOpacity testID={`remove-doc-${idx}`} onPress={() => removeDoc(idx)} style={styles.removeBtn}>
-                  <X color={colors.error} size={16} />
-                </TouchableOpacity>
+
+              {!isUploaded && !isUploading ? (
+                <View style={styles.actions}>
+                  {Platform.OS !== "web" ? (
+                    <TouchableOpacity testID={`camera-${idx}`} style={styles.actionBtn} onPress={() => pickCamera(idx)}>
+                      <Camera color={colors.text} size={15} />
+                      <Text style={styles.actionText}>Camera</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity testID={`gallery-${idx}`} style={styles.actionBtn} onPress={() => pickGallery(idx)}>
+                    <ImageIcon color={colors.text} size={15} />
+                    <Text style={styles.actionText}>Image</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity testID={`file-${idx}`} style={styles.actionBtn} onPress={() => pickFile(idx)}>
+                    <FileText color={colors.text} size={15} />
+                    <Text style={styles.actionText}>PDF / File</Text>
+                  </TouchableOpacity>
+                </View>
               ) : null}
             </View>
-
-            {!d.uri ? (
-              <View style={styles.actions}>
-                <TouchableOpacity testID={`camera-${idx}`} style={styles.actionBtn} onPress={() => pickCamera(idx)}>
-                  <Camera color={colors.text} size={16} />
-                  <Text style={styles.actionText}>Camera</Text>
-                </TouchableOpacity>
-                <TouchableOpacity testID={`gallery-${idx}`} style={styles.actionBtn} onPress={() => pickGallery(idx)}>
-                  <ImageIcon color={colors.text} size={16} />
-                  <Text style={styles.actionText}>Gallery</Text>
-                </TouchableOpacity>
-                <TouchableOpacity testID={`file-${idx}`} style={styles.actionBtn} onPress={() => pickFile(idx)}>
-                  <FileText color={colors.text} size={16} />
-                  <Text style={styles.actionText}>File</Text>
-                </TouchableOpacity>
-              </View>
-            ) : null}
-          </View>
-        ))}
+          );
+        })}
 
         <View style={styles.tipCard}>
-          <Text style={styles.tipTitle}>💡 Tips</Text>
-          <Text style={styles.tipText}>• Make sure photos are clear and all text is readable.</Text>
-          <Text style={styles.tipText}>• PDFs work best for multi-page documents.</Text>
-          <Text style={styles.tipText}>• Your files are stored securely & shared only with your CA.</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+            <ShieldCheck color={colors.accent} size={16} />
+            <Text style={styles.tipTitle}>Document Security</Text>
+          </View>
+          <Text style={styles.tipText}>• Files are stored privately in your order record and accessible only to you and your assigned Wadhwani LegalPro CA.</Text>
+          <Text style={styles.tipText}>• PDFs are recommended for multi-page statements and Form 16.</Text>
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
-        <TouchableOpacity testID="skip-upload" onPress={onSkip} style={styles.skipBtn}>
-          <Text style={styles.skipBtnText}>Skip for now</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="continue-upload"
-          onPress={onContinue}
-          disabled={uploading}
-          style={[styles.continueBtn, uploading && { opacity: 0.6 }]}
-        >
-          {uploading ? <ActivityIndicator color="#fff" /> : (
-            <>
-              <Upload color="#fff" size={16} />
-              <Text style={styles.continueBtnText}>Continue to Pay</Text>
-            </>
-          )}
-        </TouchableOpacity>
+      <View style={styles.footerWrap}>
+        <View style={styles.footer}>
+          <TouchableOpacity testID="skip-upload" onPress={() => router.replace(`/order/${orderId}`)} style={styles.skipBtn}>
+            <Text style={styles.skipBtnText}>Track Order</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="continue-upload"
+            onPress={() => router.replace(`/order/${orderId}`)}
+            disabled={uploadingIdx !== null}
+            style={[styles.continueBtn, uploadingIdx !== null && { opacity: 0.6 }]}
+          >
+            <Text style={styles.continueBtnText}>Save & View Progress</Text>
+            <ArrowRight color="#fff" size={16} />
+          </TouchableOpacity>
+        </View>
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1, backgroundColor: colors.bgMuted },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  topBarWrap: { backgroundColor: colors.bg, borderBottomWidth: 1, borderColor: colors.border },
   topBar: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-    borderBottomWidth: 1, borderColor: colors.border,
+    maxWidth: 880, width: "100%", alignSelf: "center",
   },
   iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   topTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
+  scrollContent: {
+    padding: spacing.lg, paddingBottom: 130, gap: spacing.md,
+    maxWidth: 880, width: "100%", alignSelf: "center",
+  },
   h1: { fontSize: 22, fontWeight: "800", color: colors.text, letterSpacing: -0.5 },
-  sub: { fontSize: 13, color: colors.textSecondary, marginTop: 4, marginBottom: spacing.md },
+  sub: { fontSize: 13, color: colors.textSecondary, lineHeight: 20 },
   progressCard: {
-    flexDirection: "row", alignItems: "center", gap: spacing.md,
-    padding: spacing.md, backgroundColor: colors.bgMuted, borderRadius: radius.lg, marginBottom: spacing.md,
+    backgroundColor: colors.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+    padding: spacing.md, ...shadow.sm,
   },
-  progressLabel: { fontSize: 11, color: colors.textSecondary, fontWeight: "700", letterSpacing: 0.5 },
-  progressNum: { fontSize: 22, fontWeight: "800", color: colors.text },
-  progressTotal: { fontSize: 14, color: colors.textSecondary, fontWeight: "700" },
-  progressBar: { flex: 1, height: 6, backgroundColor: colors.border, borderRadius: 3, overflow: "hidden" },
-  progressFill: { height: "100%", backgroundColor: colors.accent },
+  progressLabel: { fontSize: 11, fontWeight: "700", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
+  progressNum: { fontSize: 22, fontWeight: "800", color: colors.text, marginTop: 2 },
+  progressTotal: { fontSize: 14, color: colors.textTertiary, fontWeight: "600" },
+  progressBar: { height: 6, backgroundColor: colors.bgSubtle, borderRadius: 3, marginTop: 10, overflow: "hidden" },
+  progressFill: { height: "100%", backgroundColor: colors.accent, borderRadius: 3 },
   docCard: {
-    backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
-    padding: spacing.md, marginBottom: spacing.sm,
+    backgroundColor: colors.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+    padding: spacing.md, ...shadow.sm,
   },
-  docHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  docHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   docIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
-  docName: { fontSize: 14, fontWeight: "700", color: colors.text },
-  docMeta: { fontSize: 11, color: colors.accent, fontWeight: "700", marginTop: 2 },
-  docMetaSec: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
-  removeBtn: { padding: 6 },
-  actions: { flexDirection: "row", gap: 6, marginTop: spacing.sm },
+  docName: { fontSize: 15, fontWeight: "700", color: colors.text },
+  docMeta: { fontSize: 12, color: colors.accentDark, fontWeight: "600", marginTop: 2 },
+  docMetaSec: { fontSize: 12, color: colors.textTertiary, marginTop: 2 },
+  removeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.errorSoft, alignItems: "center", justifyContent: "center" },
+  actions: { flexDirection: "row", gap: 8, marginTop: 12 },
   actionBtn: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-    paddingVertical: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    paddingVertical: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong,
+    backgroundColor: colors.bgMuted,
   },
-  actionText: { fontSize: 12, fontWeight: "700", color: colors.text },
-  tipCard: { padding: spacing.md, backgroundColor: colors.bgMuted, borderRadius: radius.lg, marginTop: spacing.md },
-  tipTitle: { fontSize: 13, fontWeight: "800", color: colors.text, marginBottom: 4 },
-  tipText: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
+  actionText: { fontSize: 13, fontWeight: "700", color: colors.text },
+  tipCard: {
+    backgroundColor: colors.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
+    padding: spacing.md, ...shadow.sm,
+  },
+  tipTitle: { fontSize: 13, fontWeight: "800", color: colors.text },
+  tipText: { fontSize: 12, color: colors.textSecondary, lineHeight: 18, marginTop: 2 },
+  footerWrap: {
+    position: "absolute", left: 0, right: 0, bottom: 0,
+    backgroundColor: colors.bg, borderTopWidth: 1, borderColor: colors.border, ...shadow.md,
+  },
   footer: {
-    position: "absolute", bottom: 0, left: 0, right: 0,
-    flexDirection: "row", padding: spacing.md, gap: spacing.sm,
-    backgroundColor: colors.bg, borderTopWidth: 1, borderColor: colors.border,
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12,
+    paddingHorizontal: spacing.lg, paddingVertical: spacing.md,
+    maxWidth: 880, width: "100%", alignSelf: "center",
   },
   skipBtn: {
-    flex: 1, height: 54, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
-    alignItems: "center", justifyContent: "center",
+    paddingHorizontal: 16, paddingVertical: 13, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.borderStrong,
   },
-  skipBtnText: { fontSize: 14, fontWeight: "700", color: colors.text },
+  skipBtnText: { fontSize: 13, fontWeight: "700", color: colors.text },
   continueBtn: {
-    flex: 2, height: 54, borderRadius: radius.md, backgroundColor: colors.primary,
-    alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6,
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    backgroundColor: colors.primary, paddingVertical: 13, borderRadius: radius.md,
   },
-  continueBtnText: { color: "#fff", fontSize: 15, fontWeight: "800" },
+  continueBtnText: { color: "#fff", fontSize: 14, fontWeight: "700" },
 });

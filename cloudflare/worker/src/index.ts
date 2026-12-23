@@ -71,6 +71,7 @@ function formatServiceRow(r: Record<string, unknown>) {
     original_price: r.original_price,
     timeline: r.timeline,
     icon: r.icon,
+    image_url: r.image_url || "",
     featured: Boolean(r.featured),
     popular: Boolean(r.popular),
     inclusions: JSON.parse(String(r.inclusions_json || "[]")),
@@ -564,7 +565,16 @@ export default {
         if (!isAdmin && order.user_id !== user.id) throw new HttpError(403, "Forbidden");
 
         if (!sub && method === "GET") {
-          return json(formatOrderRow(order), 200, request, env, requestId);
+          const docRows = await env.DB.prepare(
+            "SELECT id, filename as name, required_for, content_type as mime, file_size as size, created_at FROM documents WHERE order_id = ? ORDER BY created_at ASC"
+          )
+            .bind(orderId)
+            .all<Record<string, unknown>>();
+          const formatted = formatOrderRow(order);
+          if ((docRows.results || []).length > 0) {
+            formatted.documents = docRows.results;
+          }
+          return json(formatted, 200, request, env, requestId);
         }
         if (sub === "documents" && method === "PATCH") {
           const body = await readBody<{ documents: unknown[] }>(request);
@@ -626,6 +636,130 @@ export default {
             env,
             requestId
           );
+        }
+      }
+
+      // Documents (stored in D1 documents table)
+      if (path === "/api/documents/upload" && method === "POST") {
+        const { user } = await authenticate(request, env);
+        const body = await readBody<{
+          order_id: string;
+          filename: string;
+          required_for?: string;
+          data_uri: string;
+        }>(request);
+        if (!body.order_id || !body.filename || !body.data_uri) {
+          throw new HttpError(400, "order_id, filename, and data_uri are required");
+        }
+        const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?")
+          .bind(body.order_id)
+          .first<Record<string, unknown>>();
+        if (!order) throw new HttpError(404, "Order not found");
+        const isAdmin = user.role === "admin" || user.role === "super_admin";
+        if (!isAdmin && order.user_id !== user.id) throw new HttpError(403, "Forbidden");
+
+        const match = body.data_uri.match(/^data:([^;]+);base64,(.+)$/);
+        if (!match) throw new HttpError(400, "Invalid base64 data URI");
+        const contentType = match[1].toLowerCase();
+        if (contentType !== "application/pdf" && !contentType.startsWith("image/")) {
+          throw new HttpError(400, "Only PDF and image files are allowed");
+        }
+        const approxSize = Math.floor((match[2].length * 3) / 4);
+        if (approxSize <= 0 || approxSize > 5 * 1024 * 1024) {
+          throw new HttpError(400, "File exceeds 5 MB upload limit");
+        }
+
+        const docId = crypto.randomUUID();
+        const now = new Date().toISOString();
+        const safeName = body.filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "document";
+        const reqFor = (body.required_for || safeName).slice(0, 120);
+
+        await env.DB.prepare(
+          `INSERT INTO documents (id, order_id, user_id, filename, required_for, content_type, file_size, data_uri, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(docId, body.order_id, user.id, safeName, reqFor, contentType, approxSize, body.data_uri, now)
+          .run();
+
+        const docRows = await env.DB.prepare(
+          "SELECT id, filename as name, required_for, content_type as mime, file_size as size, created_at FROM documents WHERE order_id = ? ORDER BY created_at ASC"
+        )
+          .bind(body.order_id)
+          .all();
+
+        const timeline = JSON.parse(String(order.timeline_json || "[]")) as unknown[];
+        let nextStatus = String(order.status || ORDER_STAGES[0]);
+        if (nextStatus === ORDER_STAGES[0]) {
+          nextStatus = ORDER_STAGES[1];
+          timeline.push({ stage: ORDER_STAGES[1], at: now, note: `Uploaded ${reqFor}` });
+        }
+
+        await env.DB.prepare(
+          "UPDATE orders SET documents_json = ?, status = ?, timeline_json = ?, updated_at = ? WHERE id = ?"
+        )
+          .bind(JSON.stringify(docRows.results || []), nextStatus, JSON.stringify(timeline), now, body.order_id)
+          .run();
+
+        return json(
+          {
+            id: docId,
+            name: safeName,
+            required_for: reqFor,
+            mime: contentType,
+            size: approxSize,
+            created_at: now,
+          },
+          200,
+          request,
+          env,
+          requestId
+        );
+      }
+
+      const docIdMatch = path.match(/^\/api\/documents\/([^/]+)$/);
+      if (docIdMatch) {
+        const { user } = await authenticate(request, env);
+        const docId = docIdMatch[1];
+        const doc = await env.DB.prepare("SELECT * FROM documents WHERE id = ?")
+          .bind(docId)
+          .first<Record<string, unknown>>();
+        if (!doc) throw new HttpError(404, "Document not found");
+        const order = await env.DB.prepare("SELECT user_id, timeline_json FROM orders WHERE id = ?")
+          .bind(String(doc.order_id))
+          .first<Record<string, unknown>>();
+        const isAdmin = user.role === "admin" || user.role === "super_admin";
+        if (!isAdmin && doc.user_id !== user.id && order?.user_id !== user.id) {
+          throw new HttpError(403, "Forbidden");
+        }
+        if (method === "GET") {
+          return json(
+            {
+              id: doc.id,
+              order_id: doc.order_id,
+              filename: doc.filename,
+              required_for: doc.required_for,
+              content_type: doc.content_type,
+              file_size: doc.file_size,
+              data_uri: doc.data_uri,
+              created_at: doc.created_at,
+            },
+            200,
+            request,
+            env,
+            requestId
+          );
+        }
+        if (method === "DELETE") {
+          await env.DB.prepare("DELETE FROM documents WHERE id = ?").bind(docId).run();
+          const remaining = await env.DB.prepare(
+            "SELECT id, filename as name, required_for, content_type as mime, file_size as size, created_at FROM documents WHERE order_id = ? ORDER BY created_at ASC"
+          )
+            .bind(String(doc.order_id))
+            .all();
+          await env.DB.prepare("UPDATE orders SET documents_json = ?, updated_at = ? WHERE id = ?")
+            .bind(JSON.stringify(remaining.results || []), new Date().toISOString(), String(doc.order_id))
+            .run();
+          return json({ status: "deleted" }, 200, request, env, requestId);
         }
       }
 
@@ -829,8 +963,8 @@ export default {
           const sid = crypto.randomUUID();
           const now = new Date().toISOString();
           await env.DB.prepare(
-            `INSERT INTO services (id, slug, category, name, short_desc, description, price, original_price, timeline, inclusions_json, documents_required_json, faqs_json, icon, featured, popular, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO services (id, slug, category, name, short_desc, description, price, original_price, timeline, inclusions_json, documents_required_json, faqs_json, icon, image_url, featured, popular, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
             .bind(
               sid,
@@ -846,6 +980,7 @@ export default {
               JSON.stringify(body.documents_required || []),
               JSON.stringify(body.faqs || []),
               String(body.icon || "FileText"),
+              String(body.image_url || ""),
               body.featured ? 1 : 0,
               body.popular ? 1 : 0,
               now
@@ -860,12 +995,34 @@ export default {
           const slug = decodeURIComponent(adminServiceSlug[1]);
           if (method === "PATCH") {
             const body = await readBody<Record<string, unknown>>(request);
-            if (body.price !== undefined) {
-              await env.DB.prepare("UPDATE services SET price = ? WHERE slug = ?").bind(Number(body.price), slug).run();
-            }
-            if (body.name !== undefined) {
-              await env.DB.prepare("UPDATE services SET name = ? WHERE slug = ?").bind(String(body.name), slug).run();
-            }
+            const existing = await env.DB.prepare("SELECT * FROM services WHERE slug = ?").bind(slug).first<Record<string, unknown>>();
+            if (!existing) throw new HttpError(404, "Service not found");
+            await env.DB.prepare(
+              `UPDATE services SET
+                category = ?, name = ?, short_desc = ?, description = ?,
+                price = ?, original_price = ?, timeline = ?,
+                inclusions_json = ?, documents_required_json = ?, faqs_json = ?,
+                icon = ?, image_url = ?, featured = ?, popular = ?
+               WHERE slug = ?`
+            )
+              .bind(
+                body.category !== undefined ? String(body.category) : existing.category,
+                body.name !== undefined ? String(body.name) : existing.name,
+                body.short_desc !== undefined ? String(body.short_desc) : existing.short_desc,
+                body.description !== undefined ? String(body.description) : existing.description,
+                body.price !== undefined ? Number(body.price) : existing.price,
+                body.original_price !== undefined ? Number(body.original_price) : existing.original_price,
+                body.timeline !== undefined ? String(body.timeline) : existing.timeline,
+                body.inclusions !== undefined ? JSON.stringify(body.inclusions) : existing.inclusions_json,
+                body.documents_required !== undefined ? JSON.stringify(body.documents_required) : existing.documents_required_json,
+                body.faqs !== undefined ? JSON.stringify(body.faqs) : existing.faqs_json,
+                body.icon !== undefined ? String(body.icon) : existing.icon,
+                body.image_url !== undefined ? String(body.image_url) : (existing.image_url || ""),
+                body.featured !== undefined ? (body.featured ? 1 : 0) : existing.featured,
+                body.popular !== undefined ? (body.popular ? 1 : 0) : existing.popular,
+                slug
+              )
+              .run();
             const updated = await env.DB.prepare("SELECT * FROM services WHERE slug = ?").bind(slug).first<Record<string, unknown>>();
             return json(formatServiceRow(updated!), 200, request, env, requestId);
           }

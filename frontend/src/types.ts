@@ -44,6 +44,7 @@ export type Service = {
   featured?: boolean;
   popular?: boolean;
   icon?: string;
+  image_url?: string;
 };
 
 export type OrderTimelineItem = {

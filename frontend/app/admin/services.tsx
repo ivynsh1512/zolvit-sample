@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator,
-  Modal, Pressable, TextInput, Alert, Switch,
+  Modal, Pressable, TextInput, Alert, Switch, Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -13,7 +13,7 @@ const CATS = ["Tax Filing", "GST", "Company Registration", "Licenses", "Intellec
 
 const empty = {
   slug: "", category: "Tax Filing", name: "", short_desc: "", description: "",
-  price: 0, original_price: 0, timeline: "", icon: "FileText",
+  price: 0, original_price: 0, timeline: "", icon: "FileText", image_url: "",
   inclusions: [] as string[], documents_required: [] as string[],
   faqs: [] as any[], featured: false, popular: false,
 };
@@ -166,6 +166,12 @@ export default function AdminServicesScreen() {
 
               <Text style={styles.label}>Documents required (one per line)</Text>
               <TextInput testID="svc-docs" style={[styles.input, { height: 90 }]} value={docsText} onChangeText={setDocsText} multiline placeholderTextColor={colors.textTertiary} placeholder="PAN&#10;Aadhaar&#10;Form 16" />
+
+              <Text style={styles.label}>Image URL (optional)</Text>
+              <TextInput testID="svc-image" style={styles.input} value={form.image_url || ""} onChangeText={(t) => setForm({ ...form, image_url: t })} placeholder="https://..." placeholderTextColor={colors.textTertiary} autoCapitalize="none" />
+              {form.image_url ? (
+                <Image source={{ uri: form.image_url }} style={{ width: "100%", height: 120, borderRadius: radius.md, marginTop: 8, backgroundColor: colors.bgMuted }} resizeMode="cover" />
+              ) : null}
 
               <Text style={styles.label}>Icon name (lucide)</Text>
               <TextInput testID="svc-icon" style={styles.input} value={form.icon} onChangeText={(t) => setForm({ ...form, icon: t })} placeholder="FileText / Receipt / Building2 etc" placeholderTextColor={colors.textTertiary} />
