@@ -6,6 +6,7 @@ import { ArrowLeft, Share2, FileText } from "lucide-react-native";
 import { api } from "../../src/api";
 import { toErrorMessage } from "../../src/errors";
 import { colors, spacing, radius, formatINR } from "../../src/theme";
+import { safeBack } from "../../src/nav";
 import type { InvoiceData } from "../../src/types";
 
 export default function InvoiceScreen() {
@@ -44,7 +45,7 @@ export default function InvoiceScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="invoice-screen">
       <View style={styles.topBar}>
-        <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
+        <TouchableOpacity testID="back-button" onPress={() => safeBack(router, "/(tabs)/orders")} style={styles.iconBtn}>
           <ArrowLeft color={colors.text} size={20} />
         </TouchableOpacity>
         <Text style={styles.topTitle}>Invoice</Text>

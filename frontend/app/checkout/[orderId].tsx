@@ -11,6 +11,7 @@ import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { toErrorMessage } from "../../src/errors";
 import { colors, spacing, radius, formatINR } from "../../src/theme";
+import { safeBack } from "../../src/nav";
 import type { Order, PaymentOrder } from "../../src/types";
 
 const BACKEND_URL =
@@ -178,7 +179,7 @@ export default function CheckoutScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="checkout-screen">
       <View style={styles.topBar}>
-        <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
+        <TouchableOpacity testID="back-button" onPress={() => safeBack(router, "/(tabs)/orders")} style={styles.iconBtn}>
           <ArrowLeft color={colors.text} size={20} />
         </TouchableOpacity>
         <Text style={styles.topTitle}>Checkout</Text>

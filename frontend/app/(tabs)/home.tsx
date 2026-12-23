@@ -1,13 +1,14 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
-  RefreshControl, ActivityIndicator, Image, useWindowDimensions,
+  RefreshControl, ActivityIndicator, Image, useWindowDimensions, Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import {
   Search, ShieldCheck, ArrowRight, Bell, Star, Scale,
-  Briefcase, BookOpen, Phone, CheckCircle2, Lock, Package, Clock,
+  Briefcase, BookOpen, Phone, CheckCircle2, BadgeCheck, Clock,
+  Sparkles, FileCheck2, Globe2, CalendarCheck2, Building2, IndianRupee,
 } from "lucide-react-native";
 import { useAuth } from "../../src/auth";
 import { api } from "../../src/api";
@@ -22,6 +23,44 @@ const STATUS_LABELS: Record<string, string> = {
   completed: "Completed",
   cancelled: "Cancelled",
 };
+
+const ROTATING_SPECIALTIES = [
+  { text: "Statutory Audit & Tax", bg: "#EFF6FF", border: "#BFDBFE", fg: "#1D4ED8" },
+  { text: "Company Law & ROC", bg: "#EEF2FF", border: "#C7D2FE", fg: "#4338CA" },
+  { text: "GST & Indirect Tax", bg: "#ECFDF5", border: "#A7F3D0", fg: "#047857" },
+  { text: "Corporate Legal & IPR", bg: "#FFFBEB", border: "#FDE68A", fg: "#B45309" },
+];
+
+const WHY_CHOOSE = [
+  {
+    title: "Maker-Checker CA Review",
+    desc: "Two-level verification before every GST, ITR, Audit, or ROC filing.",
+    bg: "#EFF6FF",
+    fg: "#2563EB",
+    icon: "shield",
+  },
+  {
+    title: "One Connected Practice Desk",
+    desc: "Books, GST, TDS, ROC & notices stay aligned under one dedicated team.",
+    bg: "#ECFDF5",
+    fg: "#059669",
+    icon: "file",
+  },
+  {
+    title: "Kanpur HQ · Pan-India Digital",
+    desc: "Onboard 100% digitally from any Indian city with real-time order tracking.",
+    bg: "#EEF2FF",
+    fg: "#4338CA",
+    icon: "globe",
+  },
+  {
+    title: "Transparent Fixed Fees",
+    desc: "Upfront pricing and required document checklists before you place an order.",
+    bg: "#FFFBEB",
+    fg: "#D97706",
+    icon: "rupee",
+  },
+] as const;
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -41,6 +80,19 @@ export default function HomeScreen() {
   const [selectedCat, setSelectedCat] = useState("All");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [rotIdx, setRotIdx] = useState(0);
+
+  // Quick consultation callback form in hero
+  const [leadName, setLeadName] = useState("");
+  const [leadPhone, setLeadPhone] = useState("");
+  const [leadService, setLeadService] = useState("GST / Income Tax");
+  const [leadSending, setLeadSending] = useState(false);
+  const [leadMsg, setLeadMsg] = useState("");
+
+  useEffect(() => {
+    const t = setInterval(() => setRotIdx((i) => (i + 1) % ROTATING_SPECIALTIES.length), 2600);
+    return () => clearInterval(t);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -76,6 +128,30 @@ export default function HomeScreen() {
 
   useEffect(() => { load(); }, [load]);
 
+  const submitQuickLead = async () => {
+    if (!leadName.trim() || !leadPhone.trim()) {
+      setLeadMsg("Please enter your name and phone number.");
+      return;
+    }
+    setLeadSending(true);
+    setLeadMsg("");
+    try {
+      await api.createConsultation({
+        name: leadName.trim(),
+        phone: leadPhone.trim(),
+        service_interest: leadService,
+        message: "Requested quick callback from Wadhwani LegalPro homepage",
+      });
+      setLeadName("");
+      setLeadPhone("");
+      setLeadMsg("Callback scheduled. Our CA desk will reach out shortly.");
+    } catch {
+      setLeadMsg("Could not submit right now. Please try again.");
+    } finally {
+      setLeadSending(false);
+    }
+  };
+
   const categories = ["All", ...Array.from(new Set(services.map((s) => s.category).filter(Boolean)))];
 
   const filtered = services.filter((s) => {
@@ -107,6 +183,7 @@ export default function HomeScreen() {
     );
   }
 
+  const rot = ROTATING_SPECIALTIES[rotIdx];
   const cardWidthStyle = isDesktop
     ? { width: "31.8%" as const }
     : isTablet
@@ -119,7 +196,7 @@ export default function HomeScreen() {
       <View style={styles.topBar}>
         <View style={[styles.container, styles.topBarInner, { paddingHorizontal: containerPad }]}>
           <Text style={styles.topBarText} numberOfLines={1}>
-            Chartered Accountants & Legal Advisors • GST, Income Tax, ROC & Registrations
+            Wadhwani LegalPro · Chartered Accountants, Tax, Audit &amp; Corporate Legal Advisors
           </Text>
           {isDesktop && (
             <View style={styles.topBarRight}>
@@ -139,11 +216,11 @@ export default function HomeScreen() {
         <View style={[styles.container, styles.navInner, { paddingHorizontal: containerPad }]}>
           <TouchableOpacity style={styles.brandRow} onPress={() => router.push("/(tabs)/home")}>
             <View style={styles.logoBadge}>
-              <Scale color="#FFFFFF" size={18} strokeWidth={2.2} />
+              <Scale color="#FFFFFF" size={19} strokeWidth={2.2} />
             </View>
             <View>
               <Text style={styles.brandName}>Wadhwani LegalPro</Text>
-              <Text style={styles.brandSub}>Tax & Corporate Compliance</Text>
+              <Text style={styles.brandSub}>CA, Tax &amp; Corporate Compliance</Text>
             </View>
           </TouchableOpacity>
 
@@ -220,69 +297,146 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
       >
-        {/* Corporate Hero Section */}
-        <View style={styles.heroBand}>
+        {/* Bright Airy Hero Section (Wadhwani Associates Style) */}
+        <View style={styles.heroShell}>
           <View style={[styles.container, isDesktop ? styles.heroGrid : styles.heroStack, { paddingHorizontal: containerPad }]}>
-            <View style={{ flex: 1 }}>
-              <View style={styles.heroPill}>
-                <ShieldCheck color="#60A5FA" size={14} />
-                <Text style={styles.heroPillText}>Trusted Legal, Tax & ROC Compliance</Text>
+            {/* Left Hero Content */}
+            <View style={{ flex: 1.08 }}>
+              <View style={styles.heroTopPill}>
+                <Sparkles color={colors.amber} size={14} />
+                <Text style={styles.heroTopPillText}>Wadhwani LegalPro</Text>
+                <Text style={{ color: "#CBD5E1" }}>·</Text>
+                <Text style={[styles.heroTopPillText, { color: colors.accentDark }]}>Kanpur HQ · Pan-India</Text>
               </View>
-              <Text style={[styles.heroTitle, isDesktop && { fontSize: 40, lineHeight: 48 }]}>
-                {user
-                  ? `Welcome back, ${user.name.split(" ")[0]}.`
-                  : "Corporate Legal, GST & Tax Compliance Made Effortless."}
-              </Text>
-              <Text style={styles.heroDesc}>
-                {user
-                  ? "Browse verified compliance services, upload documents securely, and track every filing milestone in real time."
-                  : "Transparent fixed pricing, dedicated Chartered Accountants, and real-time online order tracking for Indian businesses and individuals."}
+
+              <Text style={[styles.heroTitle, isDesktop && { fontSize: 44, lineHeight: 52 }]}>
+                Chartered Accountants &amp; Legal Advisory for
               </Text>
 
+              <View style={[styles.rotPill, { backgroundColor: rot.bg, borderColor: rot.border }]}>
+                <Building2 color={rot.fg} size={22} />
+                <Text style={[styles.rotText, { color: rot.fg }]}>{rot.text}</Text>
+              </View>
+
+              <Text style={styles.heroDesc}>
+                End-to-end CA filings, GST, Income Tax, Statutory Audits, ROC &amp; Legal compliance — 100% digital across India with transparent fixed pricing.
+              </Text>
+
+              {/* Feature Pills */}
+              <View style={styles.featurePills}>
+                <View style={[styles.fPill, { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE" }]}>
+                  <BadgeCheck color="#2563EB" size={14} />
+                  <Text style={[styles.fPillText, { color: "#1E40AF" }]}>Maker-Checker CA Review</Text>
+                </View>
+                <View style={[styles.fPill, { backgroundColor: "#ECFDF5", borderColor: "#A7F3D0" }]}>
+                  <CheckCircle2 color="#059669" size={14} />
+                  <Text style={[styles.fPillText, { color: "#065F46" }]}>Dedicated Coordinator</Text>
+                </View>
+                <View style={[styles.fPill, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }]}>
+                  <Star color="#F59E0B" fill="#F59E0B" size={14} />
+                  <Text style={[styles.fPillText, { color: "#92400E" }]}>4.9 ★ Client Rated</Text>
+                </View>
+              </View>
+
+              {/* Primary & Secondary CTAs */}
               <View style={styles.heroCtaRow}>
                 <TouchableOpacity
                   style={styles.heroPrimaryBtn}
-                  onPress={() => router.push("/(tabs)/services")}
+                  onPress={() => router.push("/consultation")}
                 >
-                  <Text style={styles.heroPrimaryText}>Browse Services</Text>
-                  <ArrowRight color="#FFFFFF" size={16} />
+                  <CalendarCheck2 color="#FDE68A" size={17} />
+                  <Text style={styles.heroPrimaryText}>Book a Free Consultation</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.heroSecondaryBtn}
-                  onPress={() => router.push("/consultation")}
+                  onPress={() => router.push("/(tabs)/services")}
                 >
-                  <Text style={styles.heroSecondaryText}>Book Expert Consultation</Text>
+                  <Text style={styles.heroSecondaryText}>Explore CA Services</Text>
+                  <ArrowRight color={colors.brand} size={16} />
                 </TouchableOpacity>
+              </View>
+
+              {/* 3 Visual Stat Cards */}
+              <View style={styles.statsRow}>
+                <View style={[styles.statCard, { borderColor: "#FDE68A" }]}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Star color="#F59E0B" fill="#F59E0B" size={15} />
+                    <Text style={styles.statVal}>4.9 / 5</Text>
+                  </View>
+                  <Text style={styles.statSub}>12,473+ verified ratings</Text>
+                </View>
+                <View style={[styles.statCard, { borderColor: "#BFDBFE" }]}>
+                  <Text style={[styles.statVal, { color: "#1D4ED8" }]}>{Math.max(services.length, 25)}+ Services</Text>
+                  <Text style={styles.statSub}>Fixed-fee CA &amp; Legal</Text>
+                </View>
+                <View style={[styles.statCard, { borderColor: "#A7F3D0" }]}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Phone color="#047857" size={14} />
+                    <Text style={[styles.statVal, { color: "#047857" }]}>Call Desk</Text>
+                  </View>
+                  <Text style={styles.statSub}>+91 96968 93625</Text>
+                </View>
               </View>
             </View>
 
-            {/* Right Hero Card */}
-            <View style={[styles.heroCard, isDesktop && { width: 390 }]}>
-              <Text style={styles.heroCardEyebrow}>WHY WADHWANI LEGALPRO</Text>
-              <Text style={styles.heroCardTitle}>End-to-End Filing Guarantee</Text>
-              <View style={styles.heroCardList}>
-                <View style={styles.heroCardItem}>
-                  <CheckCircle2 color={colors.accent} size={17} />
-                  <Text style={styles.heroCardItemText}>Public catalog with transparent fixed fees</Text>
-                </View>
-                <View style={styles.heroCardItem}>
-                  <CheckCircle2 color={colors.accent} size={17} />
-                  <Text style={styles.heroCardItemText}>Secure encrypted document vault & tracking</Text>
-                </View>
-                <View style={styles.heroCardItem}>
-                  <CheckCircle2 color={colors.accent} size={17} />
-                  <Text style={styles.heroCardItemText}>Dedicated CA & Legal team assignment</Text>
-                </View>
+            {/* Right Hero Quick Callback Card */}
+            <View style={[styles.heroLeadCard, isDesktop && { width: 420 }]}>
+              <View style={styles.leadCardBadge}>
+                <BadgeCheck color="#FFFFFF" size={15} />
+                <Text style={styles.leadCardBadgeText}>INSTANT CA CALLBACK</Text>
               </View>
-              {!user && (
+              <Text style={styles.leadCardTitle}>Talk to a Chartered Accountant</Text>
+              <Text style={styles.leadCardSub}>
+                Share your requirement and get a clear fee estimate &amp; document checklist.
+              </Text>
+
+              <View style={{ gap: 10, marginTop: 14 }}>
+                <TextInput
+                  style={styles.leadInput}
+                  placeholder="Your Full Name"
+                  placeholderTextColor={colors.textTertiary}
+                  value={leadName}
+                  onChangeText={setLeadName}
+                />
+                <TextInput
+                  style={styles.leadInput}
+                  placeholder="10-Digit Mobile Number"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="phone-pad"
+                  value={leadPhone}
+                  onChangeText={setLeadPhone}
+                />
+                <View style={styles.leadTopicRow}>
+                  {["GST / Income Tax", "Company / ROC", "Trademark / Legal"].map((topic) => (
+                    <TouchableOpacity
+                      key={topic}
+                      style={[styles.topicChip, leadService === topic && styles.topicChipActive]}
+                      onPress={() => setLeadService(topic)}
+                    >
+                      <Text style={[styles.topicChipText, leadService === topic && styles.topicChipTextActive]}>
+                        {topic}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {leadMsg ? <Text style={styles.leadMsgText}>{leadMsg}</Text> : null}
+
                 <TouchableOpacity
-                  style={styles.heroCardBtn}
-                  onPress={() => router.push("/(auth)/login")}
+                  disabled={leadSending}
+                  style={styles.leadSubmitBtn}
+                  onPress={submitQuickLead}
                 >
-                  <Lock color={colors.primary} size={15} />
-                  <Text style={styles.heroCardBtnText}>Sign in to place an order</Text>
+                  {leadSending ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Text style={styles.leadSubmitText}>Request Free Callback</Text>
+                      <ArrowRight color="#FFFFFF" size={16} />
+                    </>
+                  )}
                 </TouchableOpacity>
-              )}
+              </View>
             </View>
           </View>
         </View>
@@ -293,13 +447,13 @@ export default function HomeScreen() {
             <View style={styles.trackerBanner}>
               <View style={styles.rowBetween}>
                 <View>
-                  <Text style={styles.trackerEyebrow}>CLIENT PORTAL</Text>
+                  <Text style={styles.trackerEyebrow}>CLIENT PORTAL · {user.name.toUpperCase()}</Text>
                   <Text style={styles.trackerHeading}>
-                    {recentOrders.length > 0 ? "Your Recent Orders" : "Ready to start your first filing?"}
+                    {recentOrders.length > 0 ? "Track Your Active & Past Orders" : "Welcome to Your Client Portal"}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => router.push("/(tabs)/orders")}>
-                  <Text style={styles.linkText}>View All Orders</Text>
+                <TouchableOpacity style={styles.viewAllPill} onPress={() => router.push("/(tabs)/orders")}>
+                  <Text style={styles.viewAllPillText}>All Orders →</Text>
                 </TouchableOpacity>
               </View>
 
@@ -320,31 +474,49 @@ export default function HomeScreen() {
                       <Text style={styles.orderMiniName} numberOfLines={1}>{ord.service_name}</Text>
                       <View style={styles.rowBetween}>
                         <Text style={styles.orderMiniPrice}>{formatINR(ord.amount)}</Text>
-                        <Text style={styles.orderMiniLink}>Track Progress →</Text>
+                        <Text style={styles.orderMiniLink}>Track &amp; Docs →</Text>
                       </View>
                     </TouchableOpacity>
                   ))}
                 </View>
               ) : (
                 <Text style={styles.emptyTrackerText}>
-                  Select any service below to place an order and upload your documents.
+                  Choose any service below to place an order, upload documents, and track filing progress.
                 </Text>
               )}
             </View>
           </View>
         )}
 
+        {/* Why Choose Wadhwani LegalPro Strip */}
+        <View style={[styles.container, { paddingHorizontal: containerPad, marginTop: spacing.xl }]}>
+          <View style={styles.whyGrid}>
+            {WHY_CHOOSE.map((w) => (
+              <View key={w.title} style={[styles.whyCard, isDesktop && { width: "23.8%" }, isTablet && { width: "48.5%" }]}>
+                <View style={[styles.whyIcon, { backgroundColor: w.bg }]}>
+                  {w.icon === "shield" && <ShieldCheck color={w.fg} size={20} />}
+                  {w.icon === "file" && <FileCheck2 color={w.fg} size={20} />}
+                  {w.icon === "globe" && <Globe2 color={w.fg} size={20} />}
+                  {w.icon === "rupee" && <IndianRupee color={w.fg} size={20} />}
+                </View>
+                <Text style={styles.whyTitle}>{w.title}</Text>
+                <Text style={styles.whyDesc}>{w.desc}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
         {/* Service Catalog Section */}
         <View style={[styles.container, { paddingHorizontal: containerPad, marginTop: spacing.xl }]}>
           <View style={[styles.catalogHeader, isDesktop && styles.rowBetween]}>
             <View>
-              <Text style={styles.sectionEyebrow}>SERVICE CATALOG</Text>
-              <Text style={styles.sectionTitle}>Transparent Legal & Tax Solutions</Text>
+              <Text style={styles.sectionEyebrow}>FIXED-FEE SERVICE CATALOG</Text>
+              <Text style={styles.sectionTitle}>Transparent Legal, Tax &amp; ROC Solutions</Text>
               <Text style={styles.sectionSub}>
-                Browse all services and pricing freely. Sign in when you are ready to place an order.
+                Browse all services and pricing publicly. Sign in when you are ready to place an order.
               </Text>
             </View>
-            <View style={[styles.searchBox, isDesktop && { width: 320 }]}>
+            <View style={[styles.searchBox, isDesktop && { width: 340 }]}>
               <Search color={colors.textTertiary} size={17} />
               <TextInput
                 testID="home-search-input"
@@ -357,7 +529,6 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* Category Filter Chips */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -377,7 +548,6 @@ export default function HomeScreen() {
             })}
           </ScrollView>
 
-          {/* Responsive Catalog Grid */}
           <View style={styles.catalogGrid}>
             {filtered.map((item) => (
               <View key={item.slug} style={[styles.serviceCard, cardWidthStyle]}>
@@ -405,7 +575,7 @@ export default function HomeScreen() {
 
                   <View style={styles.serviceFooter}>
                     <View>
-                      <Text style={styles.priceLabel}>Starting at</Text>
+                      <Text style={styles.priceLabel}>Professional Fee</Text>
                       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
                         <Text style={styles.price}>{formatINR(item.price)}</Text>
                         {item.original_price && item.original_price > item.price && (
@@ -425,7 +595,7 @@ export default function HomeScreen() {
                         style={styles.bookBtn}
                         onPress={() => handleBookService(item.slug)}
                       >
-                        <Text style={styles.bookBtnText}>{user ? "Order" : "Buy"}</Text>
+                        <Text style={styles.bookBtnText}>{user ? "Order" : "Sign in to Order"}</Text>
                         <ArrowRight color="#FFFFFF" size={14} />
                       </TouchableOpacity>
                     </View>
@@ -436,7 +606,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Compliance Bundles */}
+        {/* Annual Compliance Bundles */}
         {packages.length > 0 && (
           <View style={[styles.container, { paddingHorizontal: containerPad, marginTop: spacing.xl }]}>
             <Text style={styles.sectionEyebrow}>ANNUAL RETAINERS</Text>
@@ -472,9 +642,9 @@ export default function HomeScreen() {
             {articles.length > 0 && (
               <View style={{ flex: 1 }}>
                 <View style={styles.rowBetween}>
-                  <Text style={styles.sectionTitle}>Legal & Tax Guides</Text>
+                  <Text style={styles.sectionTitle}>Legal &amp; Tax Guides</Text>
                   <TouchableOpacity onPress={() => router.push("/knowledge")}>
-                    <Text style={styles.linkText}>All Guides</Text>
+                    <Text style={styles.linkText}>All Guides →</Text>
                   </TouchableOpacity>
                 </View>
                 <View style={{ gap: 10, marginTop: 12 }}>
@@ -487,7 +657,7 @@ export default function HomeScreen() {
                       <BookOpen color={colors.primary} size={18} />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.guideTitle} numberOfLines={1}>{String(a.title || "")}</Text>
-                        <Text style={styles.guideMeta}>{String(a.category || "Compliance")} • {String(a.read_time || "4 min read")}</Text>
+                        <Text style={styles.guideMeta}>{String(a.category || "Compliance")} · {String(a.read_time || "4 min read")}</Text>
                       </View>
                       <ArrowRight color={colors.textTertiary} size={16} />
                     </TouchableOpacity>
@@ -526,7 +696,7 @@ export default function HomeScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.footerBrand}>Wadhwani LegalPro</Text>
                 <Text style={styles.footerDesc}>
-                  Chartered Accountants, Company Secretaries & Legal Advisors delivering transparent business compliance across India.
+                  Chartered Accountants, Company Secretaries &amp; Legal Advisors delivering transparent business compliance across India.
                 </Text>
               </View>
               <View style={styles.footerLinks}>
@@ -546,10 +716,7 @@ export default function HomeScreen() {
             </View>
             <View style={styles.footerBottom}>
               <Text style={styles.footerCopy}>© {new Date().getFullYear()} Wadhwani LegalPro. All rights reserved.</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Package color="#94A3B8" size={14} />
-                <Text style={styles.footerCopy}>support@wadhwaniassociates.in</Text>
-              </View>
+              <Text style={styles.footerCopy}>support@wadhwaniassociates.in</Text>
             </View>
           </View>
         </View>
@@ -561,7 +728,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bgMuted },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  container: { width: "100%", maxWidth: 1240, alignSelf: "center" },
+  container: { width: "100%", maxWidth: 1260, alignSelf: "center" },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
 
   topBar: { backgroundColor: colors.navy, paddingVertical: 8 },
@@ -575,10 +742,10 @@ const styles = StyleSheet.create({
   navbar: { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.border },
   navInner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14, gap: 16 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logoBadge: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.navy, alignItems: "center", justifyContent: "center" },
+  logoBadge: { width: 40, height: 40, borderRadius: 11, backgroundColor: colors.navy, alignItems: "center", justifyContent: "center" },
   brandName: { fontSize: 17, fontWeight: "800", color: colors.navy, letterSpacing: -0.3 },
   brandSub: { fontSize: 11, color: colors.textSecondary, fontWeight: "500" },
-  navLinks: { flexDirection: "row", alignItems: "center", gap: 22 },
+  navLinks: { flexDirection: "row", alignItems: "center", gap: 24 },
   navLink: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
   navLinkActive: { color: colors.primary, fontWeight: "700" },
   navActions: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -589,34 +756,63 @@ const styles = StyleSheet.create({
   userPillText: { color: colors.navy, fontSize: 13, fontWeight: "700" },
   outlineSmBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.bg },
   outlineSmBtnText: { color: colors.navy, fontSize: 13, fontWeight: "700" },
-  primarySmBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.sm, backgroundColor: colors.primary },
+  primarySmBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.sm, backgroundColor: colors.brand },
   primarySmBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
 
-  heroBand: { backgroundColor: colors.navy, paddingVertical: 40 },
-  heroGrid: { flexDirection: "row", alignItems: "center", gap: 36 },
+  // Bright Wadhwani Associates Hero Shell
+  heroShell: {
+    backgroundColor: "#F0F7FF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#DBEAFE",
+    paddingVertical: 44,
+    ...(Platform.OS === "web"
+      ? { backgroundImage: "linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 55%, #ECFDF5 100%)" }
+      : {}),
+  },
+  heroGrid: { flexDirection: "row", alignItems: "center", gap: 40 },
   heroStack: { gap: 24 },
-  heroPill: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "rgba(37, 99, 235, 0.22)", borderWidth: 1, borderColor: "rgba(96, 165, 250, 0.35)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, marginBottom: 14 },
-  heroPillText: { color: "#BFDBFE", fontSize: 12, fontWeight: "700" },
-  heroTitle: { fontSize: 28, lineHeight: 36, fontWeight: "800", color: "#FFFFFF", letterSpacing: -0.5 },
-  heroDesc: { fontSize: 15, lineHeight: 23, color: "#CBD5E1", marginTop: 12, maxWidth: 600 },
-  heroCtaRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 22 },
-  heroPrimaryBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 13, borderRadius: radius.sm },
-  heroPrimaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  heroSecondaryBtn: { paddingHorizontal: 18, paddingVertical: 13, borderRadius: radius.sm, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", backgroundColor: "rgba(255,255,255,0.06)" },
-  heroSecondaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
+  heroTopPill: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#BFDBFE", paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, marginBottom: 16, ...shadow.sm },
+  heroTopPillText: { fontSize: 12, fontWeight: "700", color: "#1D4ED8" },
+  heroTitle: { fontSize: 30, lineHeight: 38, fontWeight: "800", color: "#0F172A", letterSpacing: -0.6 },
+  rotPill: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "flex-start", borderWidth: 1, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 16, marginTop: 12, ...shadow.sm },
+  rotText: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
+  heroDesc: { fontSize: 15, lineHeight: 24, color: "#475569", marginTop: 16, maxWidth: 580, fontWeight: "500" },
 
-  heroCard: { backgroundColor: "#FFFFFF", borderRadius: radius.lg, padding: 22, ...shadow.lg },
-  heroCardEyebrow: { fontSize: 11, fontWeight: "800", color: colors.primary, letterSpacing: 0.8 },
-  heroCardTitle: { fontSize: 19, fontWeight: "800", color: colors.navy, marginTop: 4 },
-  heroCardList: { gap: 12, marginTop: 16 },
-  heroCardItem: { flexDirection: "row", alignItems: "center", gap: 10 },
-  heroCardItemText: { fontSize: 13, color: colors.text, fontWeight: "600", flex: 1 },
-  heroCardBtn: { marginTop: 18, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: "#BFDBFE", borderRadius: radius.sm, paddingVertical: 11 },
-  heroCardBtnText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
+  featurePills: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
+  fPill: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1 },
+  fPillText: { fontSize: 12, fontWeight: "700" },
 
-  trackerBanner: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: 20, borderWidth: 1, borderColor: colors.border, ...shadow.sm },
+  heroCtaRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 24 },
+  heroPrimaryBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.brand, paddingHorizontal: 22, paddingVertical: 14, borderRadius: radius.pill, ...shadow.md },
+  heroPrimaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  heroSecondaryBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: "#BFDBFE", backgroundColor: "#FFFFFF", ...shadow.sm },
+  heroSecondaryText: { color: "#0F172A", fontSize: 14, fontWeight: "800" },
+
+  statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 26 },
+  statCard: { flex: 1, minWidth: 140, backgroundColor: "#FFFFFF", borderRadius: 16, padding: 14, borderWidth: 1, ...shadow.sm },
+  statVal: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
+  statSub: { fontSize: 11, color: "#64748B", fontWeight: "600", marginTop: 3 },
+
+  heroLeadCard: { backgroundColor: "#FFFFFF", borderRadius: 22, padding: 24, borderWidth: 1, borderColor: "#DBEAFE", ...shadow.lg },
+  leadCardBadge: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: colors.brand, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, marginBottom: 10 },
+  leadCardBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", letterSpacing: 0.7 },
+  leadCardTitle: { fontSize: 20, fontWeight: "800", color: colors.navy },
+  leadCardSub: { fontSize: 13, color: colors.textSecondary, marginTop: 4, lineHeight: 19 },
+  leadInput: { backgroundColor: colors.bgMuted, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: 12, height: 42, fontSize: 14, color: colors.text },
+  leadTopicRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  topicChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.bgMuted, borderWidth: 1, borderColor: colors.border },
+  topicChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  topicChipText: { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
+  topicChipTextActive: { color: "#FFFFFF" },
+  leadMsgText: { fontSize: 12, fontWeight: "700", color: colors.accentDark },
+  leadSubmitBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.navy, borderRadius: radius.sm, height: 46, marginTop: 4 },
+  leadSubmitText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+
+  trackerBanner: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: 20, borderWidth: 1, borderColor: "#BFDBFE", ...shadow.sm },
   trackerEyebrow: { fontSize: 11, fontWeight: "800", color: colors.accent, letterSpacing: 0.8 },
   trackerHeading: { fontSize: 18, fontWeight: "800", color: colors.navy, marginTop: 2 },
+  viewAllPill: { backgroundColor: colors.brandSoft, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
+  viewAllPillText: { fontSize: 12, fontWeight: "800", color: colors.brand },
   orderStripGrid: { gap: 12, marginTop: 14 },
   orderMiniCard: { backgroundColor: colors.bgMuted, borderRadius: radius.md, padding: 14, borderWidth: 1, borderColor: colors.border, gap: 6 },
   orderMiniNum: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
@@ -627,24 +823,30 @@ const styles = StyleSheet.create({
   orderMiniLink: { fontSize: 12, fontWeight: "700", color: colors.primary },
   emptyTrackerText: { fontSize: 13, color: colors.textSecondary, marginTop: 8 },
 
+  whyGrid: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
+  whyCard: { width: "100%", backgroundColor: colors.bg, borderRadius: radius.lg, padding: 18, borderWidth: 1, borderColor: colors.border, gap: 8, ...shadow.sm },
+  whyIcon: { width: 42, height: 42, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  whyTitle: { fontSize: 15, fontWeight: "800", color: colors.navy },
+  whyDesc: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
+
   catalogHeader: { gap: 14 },
-  sectionEyebrow: { fontSize: 11, fontWeight: "800", color: colors.primary, letterSpacing: 0.9 },
-  sectionTitle: { fontSize: 22, fontWeight: "800", color: colors.navy, marginTop: 2, letterSpacing: -0.3 },
+  sectionEyebrow: { fontSize: 11, fontWeight: "800", color: colors.brand, letterSpacing: 0.9 },
+  sectionTitle: { fontSize: 24, fontWeight: "800", color: colors.navy, marginTop: 2, letterSpacing: -0.4 },
   sectionSub: { fontSize: 14, color: colors.textSecondary, marginTop: 4 },
   searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: 12, height: 44 },
   searchInput: { flex: 1, fontSize: 14, color: colors.text },
   catRow: { gap: 8, paddingVertical: 16 },
-  catChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
+  catChip: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
   catChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
   catChipText: { fontSize: 13, fontWeight: "600", color: colors.textSecondary },
   catChipTextActive: { color: "#FFFFFF" },
 
   catalogGrid: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
   serviceCard: { backgroundColor: colors.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: "hidden", ...shadow.sm },
-  serviceImg: { width: "100%", height: 148, backgroundColor: colors.bgSubtle },
-  serviceImgPlaceholder: { width: "100%", height: 110, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
+  serviceImg: { width: "100%", height: 150, backgroundColor: colors.bgSubtle },
+  serviceImgPlaceholder: { width: "100%", height: 108, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
   serviceBody: { padding: 16, gap: 8, flex: 1, justifyContent: "space-between" },
-  serviceCat: { fontSize: 11, fontWeight: "800", color: colors.primary, textTransform: "uppercase" },
+  serviceCat: { fontSize: 11, fontWeight: "800", color: colors.brand, textTransform: "uppercase" },
   timeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   timeText: { fontSize: 11, color: colors.textSecondary, fontWeight: "600" },
   serviceName: { fontSize: 16, fontWeight: "800", color: colors.navy },
@@ -655,7 +857,7 @@ const styles = StyleSheet.create({
   origPrice: { fontSize: 12, color: colors.textTertiary, textDecorationLine: "line-through" },
   detailsBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.borderStrong },
   detailsBtnText: { fontSize: 12, fontWeight: "700", color: colors.navy },
-  bookBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.primary, paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.sm },
+  bookBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.brand, paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.sm },
   bookBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
 
   bundleCard: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: 18, borderWidth: 1, borderColor: colors.border, gap: 10, ...shadow.sm },
@@ -674,7 +876,7 @@ const styles = StyleSheet.create({
   reviewText: { fontSize: 13, color: colors.text, lineHeight: 20, fontStyle: "italic" },
   reviewAuthor: { fontSize: 12, fontWeight: "700", color: colors.navy, marginTop: 8 },
 
-  linkText: { fontSize: 13, fontWeight: "700", color: colors.primary },
+  linkText: { fontSize: 13, fontWeight: "700", color: colors.brand },
   footer: { backgroundColor: colors.navy, marginTop: spacing.xxl, paddingVertical: 36 },
   footerGrid: { flexDirection: "row", justifyContent: "space-between", gap: 32 },
   footerBrand: { fontSize: 18, fontWeight: "800", color: "#FFFFFF" },

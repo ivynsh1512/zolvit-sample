@@ -1,36 +1,55 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useFocusEffect } from "expo-router";
-import { ArrowLeft, TrendingUp, MessageSquare, Phone, ShoppingBag } from "lucide-react-native";
+import { useRouter } from "expo-router";
+import { ArrowLeft, TrendingUp, MessageSquare, ShoppingBag } from "lucide-react-native";
 import { api } from "../../src/api";
+import { useAuth, isStaffRole } from "../../src/auth";
+import { safeBack } from "../../src/nav";
 import { colors, spacing, radius, formatINR } from "../../src/theme";
 
 export default function AdminAnalyticsScreen() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [data, setData] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = async () => {
-    const res: any = await api.adminAnalytics();
-    setData(res);
-    setRefreshing(false);
-  };
+  const load = useCallback(async () => {
+    try {
+      const res: any = await api.adminAnalytics();
+      setData(res);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
-  useFocusEffect(useCallback(() => { load(); }, []));
+  useEffect(() => {
+    if (!authLoading && (!user || !isStaffRole(user.role))) {
+      router.replace(user ? "/(tabs)/home" : "/(auth)/login");
+      return;
+    }
+    if (!authLoading && user && isStaffRole(user.role)) {
+      load();
+    }
+  }, [authLoading, user, load, router]);
 
-  if (!data) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={colors.accent} /></View></SafeAreaView>;
+  if (authLoading || !data) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View></SafeAreaView>;
 
-  const max = Math.max(...data.revenue_7d.map((d: any) => d.revenue), 1);
+  const max = Math.max(...(data.revenue_7d || []).map((d: any) => d.revenue), 1);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="admin-analytics">
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}><ArrowLeft color={colors.text} size={20} /></TouchableOpacity>
-        <Text style={styles.topTitle}>Analytics</Text>
-        <View style={{ width: 40 }} />
+      <View style={styles.topHeader}>
+        <View style={[styles.container, styles.topBar]}>
+          <TouchableOpacity onPress={() => safeBack(router, "/admin")} style={styles.backBtn}>
+            <ArrowLeft color="#FFFFFF" size={17} />
+            <Text style={styles.backText}>Admin Console</Text>
+          </TouchableOpacity>
+          <Text style={styles.topTitle}>Platform Analytics</Text>
+          <View style={{ width: 110 }} />
+        </View>
       </View>
-      <ScrollView contentContainerStyle={{ padding: spacing.lg }}
+      <ScrollView contentContainerStyle={[styles.container, { padding: spacing.lg }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}>
         <View style={styles.section}>
           <View style={styles.secHead}>
@@ -95,11 +114,14 @@ export default function AdminAnalyticsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1, backgroundColor: colors.bgMuted },
+  container: { width: "100%", maxWidth: 1180, alignSelf: "center" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: spacing.md, borderBottomWidth: 1, borderColor: colors.border },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  topTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
+  topHeader: { backgroundColor: colors.navy, paddingVertical: 14, paddingHorizontal: spacing.lg },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  backBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.sm, backgroundColor: "rgba(255,255,255,0.14)" },
+  backText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  topTitle: { fontSize: 17, fontWeight: "800", color: "#FFFFFF" },
   section: { marginBottom: spacing.lg, padding: spacing.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg },
   secHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: spacing.sm },
   secTitle: { fontSize: 14, fontWeight: "800", color: colors.text },

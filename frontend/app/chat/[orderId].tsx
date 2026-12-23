@@ -9,6 +9,7 @@ import { ArrowLeft, Send } from "lucide-react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { colors, spacing, radius } from "../../src/theme";
+import { safeBack } from "../../src/nav";
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -54,7 +55,7 @@ export default function ChatScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="chat-screen">
       <View style={styles.topBar}>
-        <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
+        <TouchableOpacity testID="back-button" onPress={() => safeBack(router, "/(tabs)/orders")} style={styles.iconBtn}>
           <ArrowLeft color={colors.text} size={20} />
         </TouchableOpacity>
         <View>

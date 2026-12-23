@@ -13,6 +13,7 @@ import {
 import { api } from "../../src/api";
 import { toErrorMessage } from "../../src/errors";
 import { colors, spacing, radius, shadow } from "../../src/theme";
+import { safeBack } from "../../src/nav";
 import type { Order, Service, UploadedDocument } from "../../src/types";
 
 type Doc = UploadedDocument;
@@ -157,7 +158,7 @@ export default function UploadScreen() {
     <SafeAreaView style={styles.safe} edges={["top"]} testID="upload-screen">
       <View style={styles.topBarWrap}>
         <View style={styles.topBar}>
-          <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
+          <TouchableOpacity testID="back-button" onPress={() => safeBack(router, "/(tabs)/orders")} style={styles.iconBtn}>
             <ArrowLeft color={colors.text} size={20} />
           </TouchableOpacity>
           <Text style={styles.topTitle}>Upload Documents</Text>

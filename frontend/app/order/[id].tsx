@@ -12,6 +12,7 @@ import {
 import { api } from "../../src/api";
 import { toErrorMessage } from "../../src/errors";
 import { colors, spacing, radius, shadow, formatINR } from "../../src/theme";
+import { safeBack } from "../../src/nav";
 
 const STAGES = ["Order Placed", "Documents Received", "Under Process", "Filed / Submitted", "Completed"];
 
@@ -72,7 +73,7 @@ export default function OrderDetailScreen() {
     <SafeAreaView style={styles.safe} edges={["top"]} testID="order-detail">
       <View style={styles.topBarWrap}>
         <View style={styles.topBar}>
-          <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
+          <TouchableOpacity testID="back-button" onPress={() => safeBack(router, "/(tabs)/orders")} style={styles.iconBtn}>
             <ArrowLeft color={colors.text} size={20} />
           </TouchableOpacity>
           <Text style={styles.topTitle}>Order Tracking</Text>

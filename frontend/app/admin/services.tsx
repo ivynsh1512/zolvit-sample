@@ -1,13 +1,15 @@
-import React, { useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator,
   Modal, Pressable, TextInput, Alert, Switch, Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter } from "expo-router";
 import { ArrowLeft, Plus, X, Edit2, Trash2, FileText } from "lucide-react-native";
 import { api } from "../../src/api";
-import { colors, spacing, radius, formatINR } from "../../src/theme";
+import { useAuth, isStaffRole } from "../../src/auth";
+import { safeBack } from "../../src/nav";
+import { colors, spacing, radius, shadow, formatINR } from "../../src/theme";
 
 const CATS = ["Tax Filing", "GST", "Company Registration", "Licenses", "Intellectual Property"];
 
@@ -20,6 +22,7 @@ const empty = {
 
 export default function AdminServicesScreen() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -29,11 +32,20 @@ export default function AdminServicesScreen() {
   const [inclText, setInclText] = useState("");
   const [docsText, setDocsText] = useState("");
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try { setItems(await api.services() as any); } finally { setLoading(false); }
-  };
-  useFocusEffect(useCallback(() => { load(); }, []));
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && (!user || !isStaffRole(user.role))) {
+      router.replace(user ? "/(tabs)/home" : "/(auth)/login");
+      return;
+    }
+    if (!authLoading && user && isStaffRole(user.role)) {
+      load();
+    }
+  }, [authLoading, user, load, router]);
 
   const open = (s?: any) => {
     if (s) {
@@ -81,16 +93,22 @@ export default function AdminServicesScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="admin-services">
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}><ArrowLeft color={colors.text} size={20} /></TouchableOpacity>
-        <Text style={styles.topTitle}>Services Catalog</Text>
-        <TouchableOpacity testID="add-service" onPress={() => open()} style={styles.addBtn}>
-          <Plus color="#fff" size={18} />
-        </TouchableOpacity>
+      <View style={styles.topHeader}>
+        <View style={[styles.container, styles.topBar]}>
+          <TouchableOpacity onPress={() => safeBack(router, "/admin")} style={styles.backBtn}>
+            <ArrowLeft color="#FFFFFF" size={17} />
+            <Text style={styles.backText}>Admin Console</Text>
+          </TouchableOpacity>
+          <Text style={styles.topTitle}>Services Catalog</Text>
+          <TouchableOpacity testID="add-service" onPress={() => open()} style={styles.addBtn}>
+            <Plus color="#fff" size={16} />
+            <Text style={styles.addBtnText}>Add Service</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {loading ? <View style={styles.center}><ActivityIndicator color={colors.accent} /></View> : (
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+      {loading || authLoading ? <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View> : (
+        <ScrollView contentContainerStyle={[styles.container, { padding: spacing.lg, gap: spacing.md }]}>
           <Text style={styles.count}>{items.length} services · Tap to edit</Text>
           {items.map((s) => (
             <View key={s.slug} style={styles.card} testID={`service-${s.slug}`}>
@@ -198,27 +216,31 @@ export default function AdminServicesScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1, backgroundColor: colors.bgMuted },
+  container: { width: "100%", maxWidth: 1180, alignSelf: "center" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: spacing.md, borderBottomWidth: 1, borderColor: colors.border },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  topTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
-  addBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  topHeader: { backgroundColor: colors.navy, paddingVertical: 14, paddingHorizontal: spacing.lg },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  backBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.sm, backgroundColor: "rgba(255,255,255,0.14)" },
+  backText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  topTitle: { fontSize: 17, fontWeight: "800", color: "#FFFFFF" },
+  addBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.sm, backgroundColor: colors.primary },
+  addBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   count: { fontSize: 12, color: colors.textSecondary, fontWeight: "700", letterSpacing: 0.3 },
-  card: { flexDirection: "row", alignItems: "center", padding: spacing.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg },
+  card: { flexDirection: "row", alignItems: "center", padding: spacing.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, ...shadow.sm },
   cardLeft: { flex: 1, flexDirection: "row", gap: spacing.sm },
   icon: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.bgMuted, alignItems: "center", justifyContent: "center" },
-  cat: { fontSize: 9, color: colors.accent, fontWeight: "800", letterSpacing: 0.5 },
-  name: { fontSize: 14, fontWeight: "800", color: colors.text, marginTop: 2 },
+  cat: { fontSize: 10, color: colors.primary, fontWeight: "800", letterSpacing: 0.5 },
+  name: { fontSize: 14, fontWeight: "800", color: colors.navy, marginTop: 2 },
   priceRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4, flexWrap: "wrap" },
   price: { fontSize: 13, fontWeight: "800", color: colors.text },
   strike: { fontSize: 11, color: colors.textTertiary, textDecorationLine: "line-through" },
   tag: { fontSize: 8, backgroundColor: colors.accentSoft, color: colors.accentDark, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, fontWeight: "800", letterSpacing: 0.3 },
   tagPop: { fontSize: 8, backgroundColor: colors.warningSoft, color: colors.warning, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, fontWeight: "800", letterSpacing: 0.3 },
   actions: { flexDirection: "row", gap: 6 },
-  act: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
-  sheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.lg, paddingBottom: spacing.sm, maxHeight: "90%" },
+  act: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgMuted },
+  overlay: { flex: 1, backgroundColor: "rgba(15, 43, 72, 0.55)", justifyContent: "center", padding: spacing.lg },
+  sheet: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: spacing.lg, maxHeight: "90%", width: "100%", maxWidth: 640, alignSelf: "center", ...shadow.lg },
   sheetHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.md },
   sheetTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
   label: { fontSize: 11, fontWeight: "800", color: colors.textSecondary, marginTop: spacing.sm, marginBottom: 4, letterSpacing: 0.4 },

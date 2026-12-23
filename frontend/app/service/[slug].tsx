@@ -9,6 +9,7 @@ import { ArrowLeft, Check, FileText, Clock, ChevronDown, ChevronUp, ShieldCheck 
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { colors, spacing, radius, shadow, formatINR } from "../../src/theme";
+import { safeBack } from "../../src/nav";
 
 export default function ServiceDetailScreen() {
   const router = useRouter();
@@ -55,7 +56,7 @@ export default function ServiceDetailScreen() {
     <SafeAreaView style={styles.safe} edges={["top"]} testID="service-detail">
       <View style={styles.topBarWrap}>
         <View style={styles.topBar}>
-          <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
+          <TouchableOpacity testID="back-button" onPress={() => safeBack(router, "/(tabs)/services")} style={styles.iconBtn}>
             <ArrowLeft color={colors.text} size={20} />
           </TouchableOpacity>
           <Text style={styles.topTitle} numberOfLines={1}>{service.category}</Text>

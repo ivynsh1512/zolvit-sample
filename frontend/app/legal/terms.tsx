@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { ArrowLeft, FileText } from "lucide-react-native";
 import { legalContent } from "../../src/legal";
 import { colors, radius, spacing } from "../../src/theme";
+import { safeBack } from "../../src/nav";
 
 export default function TermsScreen() {
   const router = useRouter();
@@ -12,7 +13,7 @@ export default function TermsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="terms-screen">
       <View style={styles.topBar}>
-        <TouchableOpacity testID="back-button" onPress={() => router.back()} style={styles.iconBtn}>
+        <TouchableOpacity testID="back-button" onPress={() => safeBack(router, "/(tabs)/home")} style={styles.iconBtn}>
           <ArrowLeft color={colors.text} size={20} />
         </TouchableOpacity>
         <Text style={styles.topTitle}>Terms & Conditions</Text>
